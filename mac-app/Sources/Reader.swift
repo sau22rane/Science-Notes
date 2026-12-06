@@ -1,5 +1,6 @@
 import SwiftUI
 import PDFKit
+import CoreImage
 
 /// The PDF view, with clicks on the notes badges sent to the tablet.
 final class BookPDFView: PDFView {
@@ -63,6 +64,7 @@ final class BookPDFView: PDFView {
 /// Drives the PDF view: pages, layout, and what the tablet wrote (drawn as annotations that are
 /// never saved, so the PDF file stays as it is).
 final class ReaderController: ObservableObject {
+    let overlays = HighlightOverlays()
     @Published private(set) var page = 0
     /// Text is selected (for "Note this").
     @Published private(set) var hasSelection = false
@@ -178,7 +180,10 @@ final class ReaderController: ObservableObject {
         }
         let old = sigs[did] ?? [:]
         for (i, list) in ours[did] ?? [:] where sig[i] != old[i] {
-            if let p = doc.page(at: i) { list.forEach { p.removeAnnotation($0) } }
+            if let p = doc.page(at: i) {
+                list.forEach { p.removeAnnotation($0) }
+                overlays.set(p, [])
+            }
             ours[did]?[i] = nil; badgeAt[did]?[i] = nil
         }
         sigs[did] = sig
@@ -200,8 +205,10 @@ final class ReaderController: ObservableObject {
                 added.append(a)
             }
             // Highlights under, writing over (as on the tablet).
-            for st in (ink[i] ?? []).sorted(by: { $0.highlighter && !$1.highlighter }) {
-                let a = st.highlighter ? HighlightAnnotation(bounds: b, forType: .ink, withProperties: nil) : PDFAnnotation(bounds: b, forType: .ink, withProperties: nil)
+            // Highlights go on the page's overlay, blended under the print (see HighlightOverlays).
+            overlays.set(page, (ink[i] ?? []).filter(\.highlighter))
+            for st in ink[i] ?? [] where !st.highlighter {
+                let a = PDFAnnotation(bounds: b, forType: .ink, withProperties: nil)
                 let path = NSBezierPath()
                 path.lineCapStyle = st.highlighter ? .butt : .round
                 path.lineJoinStyle = .round
@@ -239,6 +246,7 @@ struct ReaderView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> BookPDFView {
         let v = BookPDFView()
+        v.pageOverlayViewProvider = controller.overlays // (before the document, as PDFKit asks)
         v.document = document
         v.displayMode = twoUp ? .twoUp : .singlePage
         v.displaysAsBook = true
@@ -313,13 +321,57 @@ final class BadgeAnnotation: PDFAnnotation {
     }
 }
 
-/// A highlighter stroke, blended like a marker (multiply), as on the tablet: the colour goes behind
-/// the print, so black text stays black instead of being washed over.
-final class HighlightAnnotation: PDFAnnotation {
-    override func draw(with box: PDFDisplayBox, in ctx: CGContext) {
-        ctx.saveGState()
-        ctx.setBlendMode(.multiply)
-        super.draw(with: box, in: ctx)
-        ctx.restoreGState()
+/// Highlights, drawn on a see-through view PDFKit lays over each page and blended onto the page
+/// like a marker (multiply): the colour shows on the paper and black print stays black.
+/// (A PDF annotation would be drawn on its own layer above the text and wash it out.)
+final class HighlightOverlays: NSObject, PDFPageOverlayViewProvider {
+    private var marks: [ObjectIdentifier: [InkStroke]] = [:]
+    private var shown: [ObjectIdentifier: HighlightView] = [:]
+
+    func set(_ page: PDFPage, _ list: [InkStroke]) {
+        let k = ObjectIdentifier(page)
+        marks[k] = list.isEmpty ? nil : list
+        if let v = shown[k] { v.marks = list; v.needsDisplay = true }
+    }
+
+    func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> NSView? {
+        let v = HighlightView()
+        v.marks = marks[ObjectIdentifier(page)] ?? []
+        shown[ObjectIdentifier(page)] = v
+        return v
+    }
+
+    func pdfView(_ pdfView: PDFView, willEndDisplayingOverlayView overlayView: NSView, for page: PDFPage) {
+        if shown[ObjectIdentifier(page)] === overlayView { shown[ObjectIdentifier(page)] = nil }
+    }
+}
+
+final class HighlightView: NSView {
+    var marks: [InkStroke] = []
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.compositingFilter = CIFilter(name: "CIMultiplyBlendMode")
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil } // clicks and selection go to the page
+    override var isOpaque: Bool { false }
+
+    override func draw(_ dirty: NSRect) {
+        guard !marks.isEmpty, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let s = bounds.width / 1000 // book units are 1000 across the page
+        ctx.setLineCap(.butt); ctx.setLineJoin(.round)
+        for st in marks where !st.points.isEmpty {
+            let pts = st.points.map { CGPoint(x: $0.x * s, y: bounds.height - $0.y * s) }
+            ctx.beginPath()
+            ctx.move(to: pts[0])
+            if pts.count == 1 { ctx.addLine(to: CGPoint(x: pts[0].x + 0.1, y: pts[0].y)) }
+            pts.dropFirst().forEach { ctx.addLine(to: $0) }
+            ctx.setStrokeColor(st.color.withAlphaComponent(0.85).cgColor)
+            ctx.setLineWidth(max(0.4, st.width * s))
+            ctx.strokePath()
+        }
     }
 }

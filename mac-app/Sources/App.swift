@@ -125,7 +125,7 @@ final class AppModel: ObservableObject {
                 // SCINOTES_TEST_HL=1: highlight the match instead, then remove it again a few seconds later.
                 if ProcessInfo.processInfo.environment["SCINOTES_TEST_HL"] != nil {
                     self.highlight(1)
-                    if ProcessInfo.processInfo.environment["SCINOTES_TEST_HL"] == "keep" { return }
+                    if ProcessInfo.processInfo.environment["SCINOTES_TEST_HL"] == "keep" { self.reader.view?.highlightedSelections = nil; self.search.reset(self.document); return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                         guard let self else { return }
                         for (pg, l) in self.reader.shownInk { for st in l where st.highlighter && st.id != nil {
