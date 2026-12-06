@@ -36,6 +36,20 @@ private fun dist(a: Pt, b: Pt) = hypot(a.x - b.x, a.y - b.y)
 private fun pathLength(p: List<Pt>) = (1 until p.size).sumOf { dist(p[it - 1], p[it]).toDouble() }.toFloat()
 private fun bounds(p: List<Pt>) = Box(p.minOf { it.x }, p.minOf { it.y }, p.maxOf { it.x }, p.maxOf { it.y })
 
+/** Whether (x, y) is within [r] of the stroke's line (points every [step] floats: x, y, …). */
+fun nearPolyline(p: FloatArray, n: Int, step: Int, x: Float, y: Float, r: Float): Boolean {
+    if (n <= 0) return false
+    if (n == 1) return hypot(p[0] - x, p[1] - y) <= r
+    for (i in 1 until n) {
+        val ax = p[(i - 1) * step]; val ay = p[(i - 1) * step + 1]
+        val dx = p[i * step] - ax; val dy = p[i * step + 1] - ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0f) 0f else (((x - ax) * dx + (y - ay) * dy) / len2).coerceIn(0f, 1f)
+        if (hypot(ax + t * dx - x, ay + t * dy - y) <= r) return true
+    }
+    return false
+}
+
 object ShapeRecognizer {
     const val SHAPE_PRESSURE = 0.6f
 

@@ -529,11 +529,9 @@ class BookView(context: Context, file: File) : View(context) {
     private fun eraseAt(page: Int, ux: Float, uy: Float) {
         val list = ink[page] ?: return
         val rad = 14f * density * UNITS / liveRect.width().coerceAtLeast(1f)
-        val keep = list.filter { s ->
-            var hit = false
-            for (k in 0 until s.pointCount) if (hypot(s.points[k * 3] - ux, s.points[k * 3 + 1] - uy) < rad + s.width / 2) { hit = true; break }
-            !hit
-        }
+        // Distance to the line between points, not just the points: a highlight from the Mac is a
+        // straight bar with a point at each end, and the eraser must catch it anywhere along it.
+        val keep = list.filter { s -> !nearPolyline(s.points, s.pointCount, 3, ux, uy, rad + s.width / 2) }
         if (keep.size != list.size) { ink[page] = keep; invalidate() }
     }
 

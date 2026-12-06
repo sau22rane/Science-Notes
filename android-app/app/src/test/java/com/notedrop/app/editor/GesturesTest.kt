@@ -135,4 +135,14 @@ class GesturesTest {
         val tip = (0 until n).maxBy { out[it * 3] }
         assertEquals((out[1] + out[(n - 1) * 3 + 1]) / 2, out[tip * 3 + 1], 0.6f)
     }
+
+    @Test fun eraserCatchesALongBarAnywhereAlongIt() {
+        // A highlight from the Mac: one straight bar, a point at each end (x, y, pressure).
+        val bar = floatArrayOf(100f, 400f, 0.5f, 800f, 400f, 0.5f)
+        assertTrue(nearPolyline(bar, 2, 3, 450f, 405f, 12f))   // the middle
+        assertTrue(nearPolyline(bar, 2, 3, 795f, 390f, 12f))   // near an end
+        assertFalse(nearPolyline(bar, 2, 3, 450f, 430f, 12f))  // the line below
+        assertFalse(nearPolyline(bar, 2, 3, 830f, 400f, 12f))  // past the end
+        assertTrue(nearPolyline(floatArrayOf(10f, 10f, 0.5f), 1, 3, 15f, 10f, 6f)) // a dot
+    }
 }

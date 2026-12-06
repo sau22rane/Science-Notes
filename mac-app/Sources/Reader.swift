@@ -112,7 +112,11 @@ final class ReaderController: ObservableObject {
                 guard r.width > 0.5, r.height > 0.5 else { continue }
                 let b = page.bounds(for: .cropBox), s = 1000 / b.width
                 let y = (b.maxY - r.midY) * s
-                let st = LocalStroke(c: Int64(Int32(bitPattern: color)), w: max(4, r.height * s), p: [(r.minX - b.minX) * s, y, (r.maxX - b.minX) * s, y])
+                // A point every few units along the bar, so an eraser that only looks at points still catches it anywhere.
+                let x0 = (r.minX - b.minX) * s, x1 = (r.maxX - b.minX) * s
+                let n = max(1, Int(((x1 - x0) / 8).rounded(.up)))
+                let pts: [Double] = (0...n).flatMap { k -> [Double] in [Double(x0 + (x1 - x0) * CGFloat(k) / CGFloat(n)), Double(y)] }
+                let st = LocalStroke(c: Int64(Int32(bitPattern: color)), w: max(4, r.height * s), p: pts)
                 out[doc.index(for: page), default: []].append(st)
             }
         }
