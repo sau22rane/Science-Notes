@@ -135,6 +135,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             OutlinedTextField(apiKey, { apiKey = it; prefs.apiKey = it },
                 label = { Text("Anthropic API key") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.widthIn(min = 420.dp))
+            ConvertAllRow(apiKey)
 
             HorizontalDivider()
             Section("Pen")
@@ -163,3 +164,76 @@ fun SettingsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun Section(title: String) = Text(title, style = MaterialTheme.typography.titleMedium)
+
+/** "Convert all notes": every handwritten page not yet converted, with progress and a Stop button. */
+@Composable
+private fun ConvertAllRow(apiKey: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    var plan by remember { mutableStateOf<List<com.notedrop.app.latex.BatchLatex.Todo>?>(null) }
+    var running by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var status by remember { mutableStateOf("") }
+    var finished by remember { mutableStateOf<String?>(null) }
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(enabled = apiKey.isNotBlank() && running == null, onClick = {
+            scope.launch { plan = kotlinx.coroutines.withContext(Dispatchers.IO) { com.notedrop.app.latex.BatchLatex.plan() } }
+        }) { Text("Convert all notes to LaTeX") }
+        Text("Every handwritten page not converted yet, one request per page.", style = MaterialTheme.typography.bodySmall)
+    }
+
+    plan?.let { todo ->
+        val pages = todo.sumOf { it.pages.size }
+        AlertDialog(
+            onDismissRequest = { if (running == null) plan = null },
+            title = { Text("Convert all notes to LaTeX") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        running != null -> {
+                            Text(status)
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text("Keep SciNotes open; Stop keeps the pages done so far, and the next run continues from there.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        finished != null -> Text(finished!!)
+                        pages == 0 -> Text("Every handwritten page is already converted.")
+                        else -> {
+                            Text("$pages pages in ${todo.size} notes will be sent to Claude, one request each, billed to your API key.")
+                            todo.forEach { Text("• ${it.title}: ${it.pages.size} page${if (it.pages.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    running != null -> TextButton({ running?.cancel() }) { Text("Stop") }
+                    finished != null || pages == 0 -> TextButton({ plan = null; finished = null }) { Text("Done") }
+                    else -> TextButton({
+                        view.keepScreenOn = true
+                        status = "Starting…"
+                        running = scope.launch {
+                            val msg = try {
+                                val n = com.notedrop.app.latex.BatchLatex.run(ctx, apiKey, todo) { done, total, title ->
+                                    status = if (title.isEmpty()) "Finishing…" else "Page ${done + 1} of $total · $title"
+                                }
+                                "Converted $n page${if (n == 1) "" else "s"}. Each note's LaTeX is saved next to its PDF in the vault (.tex)."
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                "Stopped. The pages converted so far are saved."
+                            } catch (e: com.notedrop.app.latex.LatexClient.LatexException) {
+                                "Stopped: ${e.message} The pages converted so far are saved."
+                            } catch (e: Exception) {
+                                "Stopped: ${e.message ?: "conversion failed"}. The pages converted so far are saved."
+                            }
+                            view.keepScreenOn = false
+                            finished = msg
+                            running = null
+                        }
+                    }) { Text("Convert $pages pages") }
+                }
+            },
+            dismissButton = { if (running == null && finished == null && pages > 0) TextButton({ plan = null }) { Text("Cancel") } },
+        )
+    }
+}
