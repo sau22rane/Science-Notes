@@ -50,6 +50,26 @@ fun nearPolyline(p: FloatArray, n: Int, step: Int, x: Float, y: Float, r: Float)
     return false
 }
 
+/**
+ * Palm rejection rules, kept free of Android types so they can be tested. A touch is a palm when
+ * the system says so (tool type palm, or a pointer it cancelled), or when its contact is far wider
+ * than a fingertip. Fingers are also ignored for a while after the pen was near the screen,
+ * because a hand resting while writing is the common case.
+ */
+object PalmRules {
+    /** MotionEvent.TOOL_TYPE_PALM (5): some devices report the hand as its own tool type. */
+    const val TOOL_TYPE_PALM = 5
+    /** A fingertip's contact is about 7-11 mm across; a palm or the side of the hand is much wider. */
+    const val PALM_MM = 16f
+    /** Fingers this soon after the pen touched or hovered belong to the writing hand. */
+    const val PEN_RECENT_MS = 1000L
+
+    fun isPalm(toolType: Int, touchMajorPx: Float, palmPx: Float, systemCancelled: Boolean): Boolean =
+        systemCancelled || toolType == TOOL_TYPE_PALM || (touchMajorPx > 0f && touchMajorPx >= palmPx)
+
+    fun penRecent(now: Long, lastPen: Long): Boolean = lastPen > 0L && now - lastPen < PEN_RECENT_MS
+}
+
 object ShapeRecognizer {
     const val SHAPE_PRESSURE = 0.6f
 

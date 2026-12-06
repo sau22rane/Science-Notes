@@ -145,4 +145,19 @@ class GesturesTest {
         assertFalse(nearPolyline(bar, 2, 3, 830f, 400f, 12f))  // past the end
         assertTrue(nearPolyline(floatArrayOf(10f, 10f, 0.5f), 1, 3, 15f, 10f, 6f)) // a dot
     }
+
+    @Test fun palmsAreWideContactsOrFlaggedBySystem() {
+        val palmPx = 100f // 16 mm on this imaginary screen
+        assertFalse(PalmRules.isPalm(1, 55f, palmPx, false))   // fingertip
+        assertTrue(PalmRules.isPalm(1, 140f, palmPx, false))   // side of the hand
+        assertFalse(PalmRules.isPalm(1, 0f, palmPx, false))    // device reports no size: not enough to tell
+        assertTrue(PalmRules.isPalm(1, 0f, palmPx, true))      // the system cancelled it as a palm
+        assertTrue(PalmRules.isPalm(PalmRules.TOOL_TYPE_PALM, 0f, palmPx, false))
+    }
+
+    @Test fun fingersSoonAfterThePenAreTheWritingHand() {
+        assertTrue(PalmRules.penRecent(10_500L, 10_000L))
+        assertFalse(PalmRules.penRecent(11_200L, 10_000L))
+        assertFalse(PalmRules.penRecent(5_000L, 0L)) // pen never used
+    }
 }

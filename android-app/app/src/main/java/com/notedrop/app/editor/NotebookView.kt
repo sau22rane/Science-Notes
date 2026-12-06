@@ -35,7 +35,9 @@ private const val LABELS_FADE = 500L
 /**
  * The notebook canvas: pages stacked vertically, or one page at a time (book mode).
  * - S Pen (or mouse) writes; fingers scroll and pinch-zoom. Optional finger drawing.
- * - Palm rejection: while the pen is down or hovering, fingers are ignored.
+ * - Palm rejection: while the pen is down, hovering or was near in the last second, and whenever a
+ *   touch is palm-sized or the system flags it, the gesture's fingers are ignored (a zoom or scroll
+ *   it started is undone).
  * - S Pen side button / eraser end erases.
  *
  * Rendering (battery): each page is rendered once, off the main thread, into a bitmap; frames
@@ -934,10 +936,19 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
     private var lastFocusY = 0f
     private var lastSpan = 0f
     private var lastPointerCount = 0
+    /** This touch gesture involves a palm: its fingers are ignored until every pointer is up. */
+    private var palmGesture = false
+    /** Where the view was when the current finger gesture began, to put back if it was a palm. */
+    private var navSnapScale = 0f
+    private var navSnapX = 0f
+    private var navSnapY = 0f
+    private val palmPx by lazy { PalmRules.PALM_MM * resources.displayMetrics.xdpi / 25.4f }
 
     override fun onHoverEvent(e: MotionEvent): Boolean {
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS || e.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER) {
             lastPenTime = SystemClock.uptimeMillis()
+            // The pen came near during a finger gesture: that "finger" is the writing hand.
+            if (mode == Mode.NAV && !readOnly) { palmGesture = true; undoNav() }
             penButton(e)
         }
         return super.onHoverEvent(e)
@@ -990,9 +1001,57 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         it == MotionEvent.TOOL_TYPE_STYLUS || it == MotionEvent.TOOL_TYPE_ERASER || it == MotionEvent.TOOL_TYPE_MOUSE
     }
 
+    /** Whether any non-pen pointer of [e] is a palm (see [PalmRules]). */
+    private fun palmIn(e: MotionEvent): Boolean {
+        val cancelled = (e.flags and 0x20) != 0 // MotionEvent.FLAG_CANCELED (Android 13): the system rejected it as a palm
+        val a = e.actionMasked
+        for (i in 0 until e.pointerCount) {
+            if (isPen(e, i)) continue
+            val sys = cancelled && (a == MotionEvent.ACTION_CANCEL || (a == MotionEvent.ACTION_POINTER_UP && i == e.actionIndex))
+            if (PalmRules.isPalm(e.getToolType(i), e.getTouchMajor(i), palmPx, sys)) return true
+        }
+        return false
+    }
+
+    /** A finger gesture turned out to be a palm: put the view back where it was and stop. */
+    private fun undoNav() {
+        if (mode != Mode.NAV) return
+        stopItemPress()
+        scroller.forceFinished(true)
+        turn?.takeIf { !it.animating }?.let { animateTurn(it, if (it.forward) 0f else 1f) }
+        pull = 0f
+        if (horizontal && flipDx != 0f) snapBack()
+        if (navSnapScale > 0f) { scale = navSnapScale; offX = navSnapX; offY = navSnapY }
+        rawX = offX; rawY = offY
+        clampViewport()
+        velocity?.recycle(); velocity = null; mode = Mode.NONE
+        invalidate(); reportPage()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val action = e.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) palmGesture = false
+        if (!readOnly) {
+            val now = SystemClock.uptimeMillis()
+            // A finger that lands while the pen is (or just was) near belongs to the writing hand.
+            val fingerSoonAfterPen = (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) &&
+                !isPen(e, e.actionIndex) && PalmRules.penRecent(now, lastPenTime)
+            if (!palmGesture && (fingerSoonAfterPen || palmIn(e))) {
+                palmGesture = true
+                when {
+                    mode == Mode.NAV -> undoNav()
+                    mode == Mode.DRAW && !liveIsStylus -> { cancelDraw(); mode = Mode.NONE } // finger drawing was a palm
+                }
+            }
+            if (palmGesture && mode != Mode.DRAW) {
+                // Only the pen gets through until the hand lifts.
+                if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && isPen(e, e.actionIndex)) {
+                    scroller.forceFinished(true); stopItemPress(); startDraw(e, e.actionIndex)
+                }
+                return true
+            }
+        }
         for (p in 0 until e.pointerCount) if (e.getToolType(p) == MotionEvent.TOOL_TYPE_STYLUS || e.getToolType(p) == MotionEvent.TOOL_TYPE_ERASER) {
             lastPenContact = SystemClock.uptimeMillis()
             if (btnDownAt > 0L) btnDownAt = -1L // touched during a button press: not a quick-bar click
@@ -1004,7 +1063,6 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
                 if (isPen(e, 0) || (fingerDraws && SystemClock.uptimeMillis() - lastPenTime > 600)) {
                     startDraw(e, 0); return true
                 }
-                if (SystemClock.uptimeMillis() - lastPenTime < 400) { mode = Mode.NONE; return true } // palm
                 startNav(e)
                 return true
             }
@@ -1171,6 +1229,7 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
     }
 
     private fun startNav(e: MotionEvent) {
+        if (mode != Mode.NAV) { navSnapScale = scale; navSnapX = offX; navSnapY = offY }
         mode = Mode.NAV
         if (e.pointerCount == 1) {
             val p = toContent(e.x, e.y)
@@ -1184,7 +1243,8 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         cornerStart = e.pointerCount == 1 && inCorner(e.x, e.y); cornerFired = false
         if (horizontal) { flip = null; turn?.let { if (!it.animating) animateTurn(it, if (it.t > 0.5f) 1f else 0f) } }
         // No adding pages by pulling past the end while reading.
-        startedAtEnd = !readOnly && if (horizontal) hPage == lastVisible() && !zoomedIn() else offY <= minScrollY() + height
+        // Zoomed in, the drag only becomes a pull once the page's right edge is on screen (see navAxis).
+        startedAtEnd = !readOnly && if (horizontal) hPage == lastVisible() else offY <= minScrollY() + height
     }
 
     private fun focus(e: MotionEvent, skip: Int = -1): Triple<Float, Float, Float> {
@@ -1208,7 +1268,7 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 if (longPage >= 0 && (e.pointerCount > 1 || hypot(e.x - navStartX, e.y - navStartY) > 10 * density)) stopItemPress()
-                if (!readOnly && SystemClock.uptimeMillis() - lastPenTime < 400 && e.pointerCount == 1) return
+                if (!readOnly && PalmRules.penRecent(SystemClock.uptimeMillis(), lastPenTime) && e.pointerCount == 1) return
                 if (cornerStart) {
                     if (e.pointerCount != 1) cornerStart = false
                     else {
