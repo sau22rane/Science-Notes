@@ -12,9 +12,19 @@ import java.io.File
  *  - a note in a NoteDrop folder named like one of the vault's top-level folders (a course,
  *    e.g. "QM") goes to  <Course>/Handwritten/<title>.pdf
  *  - any other note goes to  Handwritten/[<folder>/]<title>.pdf
+ *  - a book's notes go next to the book: QC/lec2/slides.pdf -> QC/lec2/slides — notes.pdf
  *
  * Deleting or renaming a note removes its old file; Syncthing carries that to the Mac too.
  */
+/** A title made safe as a file name. */
+fun cleanName(s: String) = s.replace(Regex("[/\\\\:*?\"<>|\\n\\r]"), "_").trim().ifBlank { "Untitled" }
+
+/** Where a book's notes go: in the book's own folder ([bookRel] is the book's path in the vault). */
+fun relBookNotes(bookRel: String, title: String): String {
+    val dir = bookRel.substringBeforeLast('/', "")
+    return (if (dir.isEmpty()) "" else "$dir/") + cleanName(title) + ".pdf"
+}
+
 object Vault {
     const val HANDWRITTEN = "Handwritten"
 
@@ -34,7 +44,7 @@ object Vault {
 
     fun forgetCourses() { cached = null }
 
-    private fun clean(s: String) = s.replace(Regex("[/\\\\:*?\"<>|\\n\\r]"), "_").trim().ifBlank { "Untitled" }
+    private fun clean(s: String) = cleanName(s)
 
     /**
      * Where a note's PDF goes, relative to the vault. [sameNameTaken] says whether another note

@@ -9,6 +9,7 @@ import com.notedrop.app.render.PdfPages
 import com.notedrop.app.sync.Prefs
 import com.notedrop.app.sync.SyncEvents
 import com.notedrop.app.sync.Vault
+import com.notedrop.app.sync.relBookNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,8 +31,12 @@ object Exporter {
 
     fun root(ctx: Context) = File(ctx.filesDir, "export")
 
-    /** The note's path in the vault; a short id is added only when another note would get the same name. */
+    /**
+     * The note's path in the vault; a short id is added only when another note would get the same
+     * name. A book's notes go next to the book, wherever it is in the vault.
+     */
     private fun relPdf(ctx: Context, id: String, title: String, folder: String): String {
+        BookStore.forNotes(id)?.let { b -> return relBookNotes(b.vaultPath ?: Vault.relBook(ctx, b.title, b.folder), title) }
         val key = { t: String, f: String -> t.trim().lowercase() + "|" + f.trim().lowercase() }
         val taken = NoteStore.index.value.notes.any { it.id != id && key(it.title, it.folder) == key(title, folder) }
         return Vault.relPdf(ctx, id, title, folder, taken)
@@ -56,6 +61,8 @@ object Exporter {
      */
     suspend fun export(ctx: Context, note: Note, force: Boolean = false): Boolean? = mutex.withLock {
         val dir = NoteStore.dir(note.id)
+        // A book's notes sit next to it, so the book goes into the vault first.
+        BookStore.forNotes(note.id)?.let { runCatching { bookInVault(ctx, it) } }
         val rel = relPdf(ctx, note.id, note.title, note.folder)
         val out = File(root(ctx), rel).apply { parentFile?.mkdirs() }
         // Books this notebook has notes on: their PDFs go into the vault once, for page links.

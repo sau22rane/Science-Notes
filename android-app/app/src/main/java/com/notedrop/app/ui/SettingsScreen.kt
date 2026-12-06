@@ -112,7 +112,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Section("Sync with Mac (Syncthing)")
             Text("Each note is saved as a PDF into your Obsidian vault on this tablet; Syncthing keeps the vault " +
                 "the same on your Mac. A note in a SciNotes folder named like a folder of the vault (a course, " +
-                "e.g. QM) goes into <course>/Handwritten; other notes go into Handwritten.",
+                "e.g. QM) goes into <course>/Handwritten; other notes go into Handwritten. A book's notes go next to the book.",
                 style = MaterialTheme.typography.bodyMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = { vaultPicker.launch(vault) }) { Text(if (vault == null) "Choose vault folder" else "Change vault folder") }
