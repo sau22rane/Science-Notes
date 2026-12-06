@@ -201,7 +201,7 @@ final class ReaderController: ObservableObject {
             }
             // Highlights under, writing over (as on the tablet).
             for st in (ink[i] ?? []).sorted(by: { $0.highlighter && !$1.highlighter }) {
-                let a = PDFAnnotation(bounds: b, forType: .ink, withProperties: nil)
+                let a = st.highlighter ? HighlightAnnotation(bounds: b, forType: .ink, withProperties: nil) : PDFAnnotation(bounds: b, forType: .ink, withProperties: nil)
                 let path = NSBezierPath()
                 path.lineCapStyle = st.highlighter ? .butt : .round
                 path.lineJoinStyle = .round
@@ -209,7 +209,7 @@ final class ReaderController: ObservableObject {
                 if st.points.count == 1 { path.line(to: pt(CGPoint(x: st.points[0].x + 0.1, y: st.points[0].y))) }
                 st.points.dropFirst().forEach { path.line(to: pt($0)) }
                 a.add(path)
-                a.color = st.highlighter ? st.color.withAlphaComponent(0.4) : st.color
+                a.color = st.highlighter ? st.color.withAlphaComponent(0.75) : st.color
                 let border = PDFBorder(); border.lineWidth = max(0.4, st.width * s * (st.highlighter ? 1 : 0.9)); a.border = border
                 added.append(a)
             }
@@ -309,6 +309,17 @@ final class BadgeAnnotation: PDFAnnotation {
         let fh = r.height * 0.62
         ctx.textPosition = CGPoint(x: x0 + icon + gap, y: cy - fh * 0.36)
         CTLineDraw(line, ctx)
+        ctx.restoreGState()
+    }
+}
+
+/// A highlighter stroke, blended like a marker (multiply), as on the tablet: the colour goes behind
+/// the print, so black text stays black instead of being washed over.
+final class HighlightAnnotation: PDFAnnotation {
+    override func draw(with box: PDFDisplayBox, in ctx: CGContext) {
+        ctx.saveGState()
+        ctx.setBlendMode(.multiply)
+        super.draw(with: box, in: ctx)
         ctx.restoreGState()
     }
 }
