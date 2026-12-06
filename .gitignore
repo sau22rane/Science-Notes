@@ -1,0 +1,11 @@
+# Build output (rebuild with gradlew / mac-app/build.sh)
+build/
+.gradle/
+.kotlin/
+*.apk
+*.app/
+# Machine-specific
+local.properties
+.idea/
+*.iml
+.DS_Store

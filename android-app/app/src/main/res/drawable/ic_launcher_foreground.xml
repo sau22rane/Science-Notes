@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SciNotes: a ruled page with an atom sketched on it, and a pen. Inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- page shadow and page -->
+    <path android:fillColor="#33000000"
+        android:pathData="M35,31h36a4,4 0 0 1 4,4v44a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-44a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M33,28h36a4,4 0 0 1 4,4v44a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-44a4,4 0 0 1 4,-4z" />
+    <!-- ruling -->
+    <path android:strokeColor="#FFC9F2D7" android:strokeWidth="1"
+        android:pathData="M35,38h32M35,46h32M35,54h32M35,62h32M35,70h32" />
+    <!-- atom: three orbits and a nucleus, in ink -->
+    <group android:pivotX="51" android:pivotY="53">
+        <path android:strokeColor="#FF0B4D27" android:strokeWidth="2" android:fillColor="#00000000"
+            android:pathData="M37,53a14,5.5 0 1 0 28,0a14,5.5 0 1 0 -28,0" />
+    </group>
+    <group android:pivotX="51" android:pivotY="53" android:rotation="60">
+        <path android:strokeColor="#FF0B4D27" android:strokeWidth="2" android:fillColor="#00000000"
+            android:pathData="M37,53a14,5.5 0 1 0 28,0a14,5.5 0 1 0 -28,0" />
+    </group>
+    <group android:pivotX="51" android:pivotY="53" android:rotation="-60">
+        <path android:strokeColor="#FF0B4D27" android:strokeWidth="2" android:fillColor="#00000000"
+            android:pathData="M37,53a14,5.5 0 1 0 28,0a14,5.5 0 1 0 -28,0" />
+    </group>
+    <path android:fillColor="#FF0B4D27" android:pathData="M51,53m-3.6,0a3.6,3.6 0 1 0 7.2,0a3.6,3.6 0 1 0 -7.2,0" />
+    <path android:fillColor="#FF39FF14" android:pathData="M51,53m-3,0a3,3 0 1 0 6,0a3,3 0 1 0 -6,0" />
+    <!-- pen, lying across the page's corner -->
+    <group android:pivotX="72" android:pivotY="72" android:rotation="-45">
+        <path android:fillColor="#FFFFC107" android:pathData="M66,69h20a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-20z" />
+        <path android:fillColor="#FF37474F" android:pathData="M86,69h3a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-3z" />
+        <path android:fillColor="#FFFFE0B2" android:pathData="M66,69l-6,3l6,3z" />
+        <path android:fillColor="#FF37474F" android:pathData="M61.5,71.2l-1.5,0.8l1.5,0.8z" />
+    </group>
+</vector>
