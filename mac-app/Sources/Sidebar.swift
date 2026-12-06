@@ -157,8 +157,18 @@ struct ContentsView: View {
         }
     }
 
+    /// Read once per book (the outline doesn't change).
+    private static var cache: [ObjectIdentifier: [Item]] = [:]
+    private var list: [Item] {
+        let k = ObjectIdentifier(document)
+        if let l = Self.cache[k] { return l }
+        let l = document.outlineRoot.map(items) ?? []
+        Self.cache[k] = l
+        return l
+    }
+
     var body: some View {
-        let list = document.outlineRoot.map(items) ?? []
+        let list = self.list
         if list.isEmpty {
             Text("This book has no contents list.").font(.callout).foregroundStyle(.secondary).padding().frame(maxHeight: .infinity)
         } else {

@@ -72,6 +72,9 @@ final class ReaderController: ObservableObject {
     var onPage: ((Int) -> Void)?
     /// The annotations we drew, per document and page (each tab keeps its document).
     private var ours: [ObjectIdentifier: [Int: [PDFAnnotation]]] = [:]
+    /// What each page's marks were drawn from, and where its badge is.
+    private var sigs: [ObjectIdentifier: [Int: Int]] = [:]
+    private var badgeAt: [ObjectIdentifier: [Int: CGRect]] = [:]
     private var applied = ""
 
     func attach(_ v: BookPDFView) {
@@ -156,15 +159,32 @@ final class ReaderController: ObservableObject {
         guard key != applied else { return }
         applied = key
         let did = ObjectIdentifier(doc)
-        for (i, list) in ours[did] ?? [:] { if let p = doc.page(at: i) { list.forEach { p.removeAnnotation($0) } } }
-        ours[did] = [:]
-        var badgeRects: [Int: CGRect] = [:]
         var ink = tablet ? link.ink : [:]
         let rects = tablet ? link.rects : [:], badges = tablet ? link.badges : [:]
         for (i, l) in local { ink[i, default: []] += l }
         shownInk = ink
         let pages = Set(ink.keys).union(rects.keys).union(badges.keys)
+        // Only pages whose marks changed are redrawn (a stroke on the tablet changes one page).
+        var sig: [Int: Int] = [:]
         for i in pages {
+            var h = Hasher()
+            for st in ink[i] ?? [] {
+                h.combine(st.id); h.combine(st.highlighter); h.combine(st.width); h.combine(st.points.count)
+                h.combine(st.color.hashValue)
+                if let f = st.points.first, let l = st.points.last { h.combine(f.x); h.combine(f.y); h.combine(l.x); h.combine(l.y) }
+            }
+            h.combine(rects[i] ?? []); h.combine(badges[i] ?? 0)
+            sig[i] = h.finalize()
+        }
+        let old = sigs[did] ?? [:]
+        for (i, list) in ours[did] ?? [:] where sig[i] != old[i] {
+            if let p = doc.page(at: i) { list.forEach { p.removeAnnotation($0) } }
+            ours[did]?[i] = nil; badgeAt[did]?[i] = nil
+        }
+        sigs[did] = sig
+        if ours[did] == nil { ours[did] = [:] }
+        if badgeAt[did] == nil { badgeAt[did] = [:] }
+        for i in pages where sig[i] != old[i] {
             guard i >= 0, i < doc.pageCount, let page = doc.page(at: i) else { continue }
             let b = page.bounds(for: .cropBox)
             let s = b.width / 1000
@@ -197,12 +217,12 @@ final class ReaderController: ObservableObject {
                 let r = CGRect(x: b.maxX - 54, y: b.maxY - 26, width: 46, height: 18)
                 let a = BadgeAnnotation(bounds: r, count: n)
                 added.append(a)
-                badgeRects[i] = r
+                badgeAt[did]?[i] = r
             }
             added.forEach { page.addAnnotation($0) }
             ours[did]?[i] = added
         }
-        v.badgeRects = badgeRects
+        v.badgeRects = badgeAt[did] ?? [:]
     }
 }
 

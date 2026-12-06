@@ -197,12 +197,14 @@ object MacLink {
         /** Messages go out on their own thread: the screen calls [send], and Android forbids network use on its thread. */
         private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-        fun send(o: JsonObject) {
+        fun send(o: JsonObject) = send { o }
+
+        /** Builds the message on the writer thread too, so packing a page's ink never costs the screen a frame. */
+        fun send(build: () -> JsonObject) {
             if (!alive) return
-            val text = o.toString()
             runCatching {
                 writer.execute {
-                    if (alive) runCatching { out.write(text); out.write("\n"); out.flush() }.onFailure { close() }
+                    if (alive) runCatching { val text = build().toString(); out.write(text); out.write("\n"); out.flush() }.onFailure { close() }
                 }
             }
         }
@@ -336,14 +338,14 @@ class MacSession(override val book: Book, internal val conn: MacLink.Conn, overr
         if (over) return
         val changed = (this.ink.keys + ink.keys).filter { this.ink[it].orEmpty() != ink[it].orEmpty() }
         this.ink = ink
-        if (changed.isNotEmpty()) conn.send(MacProtocol.inkMessage(changed.associateWith { ink[it].orEmpty() }))
+        if (changed.isNotEmpty()) conn.send { MacProtocol.inkMessage(changed.associateWith { ink[it].orEmpty() }) }
         updatePins(pins)
     }
 
     override fun updatePins(pins: Map<Int, List<PinRef>>) {
         if (over || pins == this.pins) return
         this.pins = pins
-        conn.send(MacProtocol.pinsMessage(pins))
+        conn.send { MacProtocol.pinsMessage(pins) }
     }
 
     override fun show(p: Int) { if (!over) conn.send(buildJsonObject { put("t", "goto"); put("p", p) }) }

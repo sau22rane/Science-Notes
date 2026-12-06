@@ -76,6 +76,10 @@ final class TabletLink: ObservableObject {
         connect(r.endpoint)
     }
 
+    /// Failed tries in a row: the wait before the next one grows (3 s up to a minute) while the tablet is away.
+    private var failures = 0
+    private var backoff: TimeInterval { min(60, 3 * pow(2, Double(min(failures, 5)))) }
+
     private func later(_ s: TimeInterval, _ f: @escaping () -> Void) {
         retry?.invalidate()
         retry = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { _ in f() }
@@ -103,11 +107,14 @@ final class TabletLink: ObservableObject {
         if status != .noKey { status = .searching }
         if linkedPath != nil { lostAt = Date() }
         linkedPath = nil
-        // Try the tablet again (it may come back when SciNotes is opened there).
-        later(3) { [weak self] in
+        // Try the tablet again (it may come back when SciNotes is opened there), less often the longer it's away.
+        let wait = backoff
+        failures += 1
+        later(wait) { [weak self] in
             guard let self, self.conn == nil else { return }
             if let d = self.direct { self.connect(d); return }
-            if let r = self.browser?.browseResults.first { self.connect(r.endpoint) } else { self.browse() }
+            // A fresh search: the last one's results may be stale.
+            self.browse()
         }
     }
 
@@ -148,6 +155,9 @@ final class TabletLink: ObservableObject {
             send(["t": "auth", "proof": Data(mac).hex, "name": Host.current().localizedName ?? "the Mac"])
         case "ready":
             ready = true
+            failures = 0
+            // Found: stop searching the network until the link drops.
+            browser?.cancel(); browser = nil
             status = .connected(m["device"] as? String ?? "tablet")
             if message?.hasPrefix("Waiting for the link key") == true { message = nil }
             ping?.invalidate()
@@ -221,6 +231,7 @@ final class TabletLink: ObservableObject {
         if ready { send(["t": "open", "path": p, "page": wantPage]); return }
         retry?.invalidate()
         conn?.cancel(); conn = nil; ready = false
+        failures = 0
         if let d = direct { connect(d); return }
         if let r = browser?.browseResults.first { connect(r.endpoint) } else { browse() }
     }
