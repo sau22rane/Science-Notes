@@ -1,5 +1,8 @@
 package com.notedrop.app.ui
 
+import com.notedrop.app.model.Stroke
+import com.notedrop.app.model.newId
+
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -26,7 +29,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.notedrop.app.latex.LatexClient
 import com.notedrop.app.sync.Prefs
 
-data class LatexRequest(val pageIndex: Int, val image: Bitmap, val whole: Boolean)
+/** [strokes] are the ink that was converted, kept with the result as training data ([key] names the pair). */
+data class LatexRequest(val pageIndex: Int, val image: Bitmap, val whole: Boolean,
+                        val strokes: List<Stroke> = emptyList(), val key: Long = newId())
 
 private sealed interface LatexState {
     data object NeedKey : LatexState
@@ -42,6 +47,8 @@ fun LatexDialog(
     onDismiss: () -> Unit,
     onSaveToNote: (String) -> Unit,
     onInsertAsText: (String) -> Unit,
+    /** Called with Claude's LaTeX and the LaTeX you kept, when you accept a conversion. */
+    onAccepted: (claude: String, kept: String) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
     var state by remember { mutableStateOf<LatexState>(if (prefs.apiKey.isBlank()) LatexState.NeedKey else LatexState.Working) }
@@ -109,8 +116,8 @@ fun LatexDialog(
                 is LatexState.Failed -> TextButton({ state = if (prefs.apiKey.isBlank()) LatexState.NeedKey else LatexState.Working; attempt++ }) { Text("Try again") }
                 is LatexState.Done -> Row {
                     TextButton({ copy(ctx, edited) }) { Text("Copy") }
-                    TextButton({ onInsertAsText(edited); onDismiss() }) { Text("Insert as text") }
-                    TextButton({ onSaveToNote(edited); saved = true }, enabled = !saved) {
+                    TextButton({ (state as? LatexState.Done)?.let { onAccepted(it.tex, edited) }; onInsertAsText(edited); onDismiss() }) { Text("Insert as text") }
+                    TextButton({ (state as? LatexState.Done)?.let { onAccepted(it.tex, edited) }; onSaveToNote(edited); saved = true }, enabled = !saved) {
                         Text(if (saved) "Saved to .tex ✓" else "Save to note's .tex")
                     }
                 }

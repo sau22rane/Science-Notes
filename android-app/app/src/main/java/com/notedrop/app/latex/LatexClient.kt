@@ -21,7 +21,7 @@ import java.io.IOException
 
 /** Sends an image of handwriting to Claude and returns LaTeX. */
 object LatexClient {
-    private const val MODEL = "claude-opus-5-5"
+    const val MODEL = "claude-opus-5-5"
 
     private val SYSTEM = """
         You transcribe handwritten study notes into LaTeX.

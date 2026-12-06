@@ -771,7 +771,7 @@ fun EditorScreen(
                         MenuItem(Icons.Outlined.Functions, "Convert this page to LaTeX") {
                             menu = false
                             val i = view.currentPageIndex()
-                            latex = LatexRequest(i, view.renderPage(i), whole = true)
+                            latex = LatexRequest(i, view.renderPage(i), whole = true, strokes = note.pages[i].strokes)
                         }
                         MenuItem(if (horizontal) Icons.Outlined.ViewAgenda else Icons.Outlined.MenuBook,
                             if (horizontal) "Scroll pages up and down" else "Flip pages left and right") {
@@ -847,7 +847,7 @@ fun EditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    TextButton(onClick = { view.renderSelection()?.let { latex = LatexRequest(page.first, it, whole = false) } }) {
+                    TextButton(onClick = { view.renderSelection()?.let { latex = LatexRequest(page.first, it, whole = false, strokes = view.selectionStrokes()) } }) {
                         Icon(Icons.Outlined.Functions, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
                         Text("To LaTeX", fontWeight = FontWeight.SemiBold)
                     }
@@ -1202,6 +1202,10 @@ fun EditorScreen(
             request = req,
             prefs = prefs,
             onDismiss = { latex = null },
+            onAccepted = { claude, kept ->
+                com.notedrop.app.model.TrainingData.record(ctx, req.key, note.id, req.pageIndex, req.whole, req.image,
+                    req.strokes, claude, kept, LatexClient.MODEL)
+            },
             onSaveToNote = { tex ->
                 applyMath(req.pageIndex, tex)
                 note.latex = note.latex + LatexSnippet(req.pageIndex, tex, System.currentTimeMillis())

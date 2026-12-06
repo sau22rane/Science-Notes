@@ -158,6 +158,7 @@ object Exporter {
                 }
             }
             if (all && Vault.root(app) != null) prefs.vaultExported = prefs.vaultUri.toString()
+            runCatching { TrainingData.copyToVault(app) } // pairs saved while there was no vault
         }
     }
 

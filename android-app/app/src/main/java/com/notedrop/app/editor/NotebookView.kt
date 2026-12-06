@@ -2231,6 +2231,21 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         }
     }
 
+    /** The selected strokes where they are on the page now (moved or scaled included), for training data. */
+    fun selectionStrokes(): List<Stroke> {
+        val s = selection ?: return emptyList()
+        return s.strokes.map { st ->
+            val pts = st.points.copyOf()
+            val xy = FloatArray(2)
+            for (i in 0 until st.pointCount) {
+                xy[0] = pts[i * 3]; xy[1] = pts[i * 3 + 1]
+                s.matrix.mapPoints(xy)
+                pts[i * 3] = xy[0]; pts[i * 3 + 1] = xy[1]
+            }
+            Stroke(st.id, st.ink, st.color, st.width * s.matrix.mapRadius(1f), pts)
+        }
+    }
+
     /** A figure alone on white (for Claude). */
     fun renderFigure(f: FigureItem): Bitmap = renderRegion(FigureRenderer.bounds(f).apply { inset(-16f, -16f) }) { c ->
         FigureRenderer.draw(c, f, keepColors = false)
