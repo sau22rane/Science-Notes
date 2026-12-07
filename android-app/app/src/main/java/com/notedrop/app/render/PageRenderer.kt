@@ -108,9 +108,9 @@ object PageRenderer {
         }
     }
 
-    /** Grid x nearest a fifth of the page width, where the quick-reference column (formulas, facts) ends. */
+    /** Grid x nearest five sixths of the page width: the quick-reference column (formulas, facts) is the right sixth. */
     fun refColumnX(w: Float, first: Float, sp: Float): Float =
-        first + Math.round((w / 5f - first) / sp) * sp
+        first + Math.round((w * 5f / 6f - first) / sp) * sp
 
     private fun refColumn(c: Canvas, w: Float, h: Float, first: Float, sp: Float) {
         val x = refColumnX(w, first, sp)
