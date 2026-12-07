@@ -73,6 +73,13 @@ class Prefs(context: Context) {
     var penWidth: Float
         get() = sp.getFloat("pen_width", 3.5f)
         set(v) = sp.edit().putFloat("pen_width", v).apply()
+    /** Last pen colour, and the pen colours picked most recently (newest first, as RRGGBB). */
+    var penColor: Int
+        get() = sp.getInt("pen_color", 0xFF1A1A1A.toInt())
+        set(v) = sp.edit().putInt("pen_color", v).apply()
+    var recentPenColors: String
+        get() = sp.getString("recent_pen_colors", "") ?: ""
+        set(v) = sp.edit().putString("recent_pen_colors", v).apply()
     var highlighterWidth: Float
         get() = sp.getFloat("hl_width", 24f)
         set(v) = sp.edit().putFloat("hl_width", v).apply()

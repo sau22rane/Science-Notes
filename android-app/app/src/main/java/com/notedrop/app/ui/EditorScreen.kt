@@ -127,7 +127,8 @@ fun EditorScreen(
 
     var tool by remember { mutableStateOf(Tool.PEN) }
     var penInk by remember { mutableStateOf(Ink.PEN) }
-    var penColor by remember { mutableIntStateOf(PEN_COLORS[0]) }
+    var penColor by remember { mutableIntStateOf(prefs.penColor) }
+    var recentPen by remember { mutableStateOf(PenPalette.decode(prefs.recentPenColors)) }
     var penWidth by remember { mutableFloatStateOf(prefs.penWidth) }
     var hlColor by remember { mutableIntStateOf(HL_COLORS[0]) }
     var hlWidth by remember { mutableFloatStateOf(prefs.highlighterWidth) }
@@ -428,6 +429,7 @@ fun EditorScreen(
         view.penColor = penColor; view.penWidth = penWidth; view.highlighterColor = hlColor; view.highlighterWidth = hlWidth
         view.penInk = penInk
         prefs.penWidth = penWidth; prefs.highlighterWidth = hlWidth // the current size becomes the default
+        prefs.penColor = penColor
     }
     LaunchedEffect(pagesDark, desk) { view.darkPages = pagesDark; view.deskColor = desk }
 
@@ -734,6 +736,13 @@ fun EditorScreen(
                             onColor = { if (isHl) hlColor = it else penColor = it },
                             onWidth = { if (isHl) hlWidth = it else penWidth = it },
                             onInk = { penInk = it },
+                            recent = recentPen,
+                            onPenPick = { c, final ->
+                                penColor = c
+                                if (final && c !in PEN_COLORS) {
+                                    recentPen = PenPalette.pushRecent(recentPen, c); prefs.recentPenColors = PenPalette.encode(recentPen)
+                                }
+                            },
                         )
                     }
                 }
@@ -1629,15 +1638,17 @@ private fun Swatch(color: Color, selected: Boolean, size: Dp = 28.dp, onClick: (
 private fun StylePanel(
     title: String, colors: List<Int>, selected: Int, width: Float, range: ClosedFloatingPointRange<Float>,
     ink: Ink, shown: (Int) -> Color, onColor: (Int) -> Unit, onWidth: (Float) -> Unit, onInk: (Ink) -> Unit,
+    recent: List<Int> = emptyList(), onPenPick: ((Int, Boolean) -> Unit)? = null,
 ) {
-    Column(Modifier.width(280.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.width(if (onPenPick != null && ink != Ink.HIGHLIGHTER) 300.dp else 280.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (ink == Ink.HIGHLIGHTER) Text(title, style = MaterialTheme.typography.titleSmall)
         else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf(Ink.PEN to "Pen", Ink.PENCIL to "Pencil").forEachIndexed { i, (k, label) ->
                 SegmentedButton(ink == k, { onInk(k) }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (onPenPick != null && ink != Ink.HIGHLIGHTER) PenColorPicker(colors, recent, selected, shown, onPenPick)
+        else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             colors.forEach { c -> Swatch(shown(c), c == selected) { onColor(c) } }
         }
         // Live preview: a wavy stroke drawn with the real renderer, light → firm pressure.
