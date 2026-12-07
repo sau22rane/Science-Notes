@@ -18,6 +18,8 @@ object PageRenderer {
     private val minorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFCDD6E2.toInt(); strokeWidth = 0.9f }
     private val majorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFAFC0D6.toInt(); strokeWidth = 1.3f }
     private val marginPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66E57373; strokeWidth = 1.4f }
+    /** The quick-reference column rule: a step bolder than [majorPaint], so it reads above the grid. */
+    private val refPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9DB0CA.toInt(); strokeWidth = 1.8f }
     private val faintPaint = Paint().apply { color = 0x3397A3B4; strokeWidth = 0.8f }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF97A3B4.toInt() }
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -68,6 +70,7 @@ object PageRenderer {
             Background.GRID -> {
                 var x = ox; while (x <= w) { c.drawLine(x, 0f, x, h, minorPaint); x += sp }
                 var y = oy; while (y <= h) { c.drawLine(0f, y, w, y, minorPaint); y += sp }
+                refColumn(c, w, h, ox, sp)
             }
             Background.ENGINEERING -> {
                 val major = sp * 5
@@ -76,6 +79,7 @@ object PageRenderer {
                 var y = my % sp; while (y <= h) { c.drawLine(0f, y, w, y, minorPaint); y += sp }
                 x = mx; while (x <= w) { c.drawLine(x, 0f, x, h, majorPaint); x += major }
                 y = my; while (y <= h) { c.drawLine(0f, y, w, y, majorPaint); y += major }
+                refColumn(c, w, h, mx % sp, sp)
             }
             Background.DOTTED -> {
                 val r = (sp * 0.07f).coerceIn(1.2f, 2.2f)
@@ -85,6 +89,7 @@ object PageRenderer {
                     while (x <= w) { c.drawCircle(x, y, r, dotPaint); x += sp }
                     y += sp
                 }
+                refColumn(c, w, h, ox, sp)
             }
             Background.PDF -> if (pdf != null) c.drawBitmap(pdf, null, RectF(0f, 0f, w, h), bmpPaint)
             Background.DERIVATION -> {
@@ -101,6 +106,15 @@ object PageRenderer {
                 while (y < h - sp) { c.drawLine(60f, y, w - 40f, y, majorPaint); y += sp * 3 }
             }
         }
+    }
+
+    /** Grid x nearest a fifth of the page width, where the quick-reference column (formulas, facts) ends. */
+    fun refColumnX(w: Float, first: Float, sp: Float): Float =
+        first + Math.round((w / 5f - first) / sp) * sp
+
+    private fun refColumn(c: Canvas, w: Float, h: Float, first: Float, sp: Float) {
+        val x = refColumnX(w, first, sp)
+        c.drawLine(x, 0f, x, h, refPaint)
     }
 
     /** [keepColors]: the caller will invert this (dark pages), so pre-invert stickies and images to keep their colours. */
