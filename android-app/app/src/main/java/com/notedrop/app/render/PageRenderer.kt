@@ -79,7 +79,6 @@ object PageRenderer {
                 var y = my % sp; while (y <= h) { c.drawLine(0f, y, w, y, minorPaint); y += sp }
                 x = mx; while (x <= w) { c.drawLine(x, 0f, x, h, majorPaint); x += major }
                 y = my; while (y <= h) { c.drawLine(0f, y, w, y, majorPaint); y += major }
-                refColumn(c, w, h, mx % sp, sp)
             }
             Background.DOTTED -> {
                 val r = (sp * 0.07f).coerceIn(1.2f, 2.2f)
@@ -89,7 +88,6 @@ object PageRenderer {
                     while (x <= w) { c.drawCircle(x, y, r, dotPaint); x += sp }
                     y += sp
                 }
-                refColumn(c, w, h, ox, sp)
             }
             Background.PDF -> if (pdf != null) c.drawBitmap(pdf, null, RectF(0f, 0f, w, h), bmpPaint)
             Background.DERIVATION -> {
