@@ -12,6 +12,11 @@ class Prefs(context: Context) {
         get() = sp.getString("api_key", "") ?: ""
         set(v) = sp.edit().putString("api_key", v.trim()).apply()
 
+    /** Type as you write: each finished word is read on the Tab and replaced by text if the model is sure. */
+    var liveType: Boolean
+        get() = sp.getBoolean("live_type", false)
+        set(v) = sp.edit().putBoolean("live_type", v).apply()
+
     var fingerDraws: Boolean
         get() = sp.getBoolean("finger_draws", false)
         set(v) = sp.edit().putBoolean("finger_draws", v).apply()

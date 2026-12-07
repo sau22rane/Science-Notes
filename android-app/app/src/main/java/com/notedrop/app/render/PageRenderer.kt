@@ -306,8 +306,57 @@ object PageRenderer {
 
     private val titleFace: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
+    /** Caveat (assets/fonts, OFL): text that replaced handwriting. Symbols it lacks fall back to the system font. */
+    @Volatile var handFace: Typeface? = null; private set
+    fun init(ctx: android.content.Context) {
+        if (handFace == null) handFace = runCatching { Typeface.createFromAsset(ctx.applicationContext.assets, "fonts/Caveat.ttf") }.getOrNull()
+    }
+
+    /** Caveat on runs of Latin letters only; digits, Greek, symbols and punctuation stay in the system font. */
+    private fun handSpans(text: String): CharSequence {
+        val face = handFace ?: return text
+        val sp = android.text.SpannableString(text)
+        // the rest (digits, symbols, Greek) is the system font, scaled to Caveat's letter height
+        val scale = symbolScale(face)
+        var k = 0
+        while (k < text.length) {
+            if (handChar(text[k]) || text[k] == ' ') { k++; continue }
+            var j = k
+            while (j < text.length && !handChar(text[j]) && text[j] != ' ') j++
+            sp.setSpan(android.text.style.RelativeSizeSpan(scale), k, j, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            k = j
+        }
+        var i = 0
+        while (i < text.length) {
+            if (!handChar(text[i])) { i++; continue }
+            var j = i
+            while (j < text.length && handChar(text[j])) j++
+            sp.setSpan(FaceSpan(face), i, j, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            i = j
+        }
+        return sp
+    }
+    fun handChar(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
+    @Volatile private var symScale = 0f
+    /** Caveat's x-height over the system font's (about 0.75): symbols drawn at this fraction match the letters. */
+    private fun symbolScale(face: Typeface): Float {
+        if (symScale > 0f) return symScale
+        fun xh(tf: Typeface?) = android.graphics.Rect().also { r ->
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 100f; if (tf != null) typeface = tf }.getTextBounds("x", 0, 1, r) }.height().toFloat()
+        return (xh(face) / xh(null).coerceAtLeast(1f)).coerceIn(0.5f, 1f).also { symScale = it }
+    }
+    /** Width of [text] drawn as a "hand" text item (Caveat letters, system-font symbols) at [size]. */
+    fun handWidth(text: String, size: Float): Float {
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size }
+        return Layout.getDesiredWidth(handSpans(text), tp)
+    }
+    private class FaceSpan(val face: Typeface) : android.text.style.MetricAffectingSpan() {
+        override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
+        override fun updateMeasureState(tp: TextPaint) { tp.typeface = face }
+    }
+
     fun textLayout(t: TextItem): StaticLayout {
-        val key = "${t.id}:${t.text.hashCode()}:${t.size}:${t.width}:${t.color}:${t.level}:${t.number}"
+        val key = "${t.id}:${t.text.hashCode()}:${t.size}:${t.width}:${t.color}:${t.level}:${t.number}:${t.font}"
         return textLayouts.get(key) ?: run {
             val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = t.size; color = t.color
@@ -319,7 +368,7 @@ object PageRenderer {
                     setSpan(android.text.style.ForegroundColorSpan((t.color and 0x00FFFFFF) or (0x99 shl 24)), 0, t.number.length,
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-            } else t.text
+            } else if (t.font == "hand") handSpans(t.text) else t.text
             StaticLayout.Builder.obtain(shown, 0, shown.length, tp, t.width.toInt().coerceAtLeast(40))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
                 .also { textLayouts.put(key, it) }

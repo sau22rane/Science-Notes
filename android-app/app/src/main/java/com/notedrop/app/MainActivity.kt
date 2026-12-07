@@ -24,6 +24,7 @@ class NoteDropApp : Application() {
     override fun onCreate() {
         super.onCreate()
         NoteStore.init(this)
+        com.notedrop.app.render.PageRenderer.init(this)
         com.notedrop.app.model.BookStore.init(this)
         com.notedrop.app.sync.MacLink.init(this)
         val prefs = Prefs(this)

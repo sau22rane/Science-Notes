@@ -94,6 +94,10 @@ data class TextItem(
     val level: Int? = null,
     /** A title's outline number ("1.2"), shown in front of it; kept up to date by the editor. */
     val number: String? = null,
+    /** "hand": shown in the handwriting font (text that replaced your handwriting); null: the normal font. */
+    val font: String? = null,
+    /** For text that replaced handwriting: the strokes it replaced (striking the text out brings them back). */
+    val ink: List<Stroke>? = null,
 ) {
     /** Typed titles, and older headlines (marked, or a single short line). */
     fun isHeadline() = level != null || (headline ?: (!text.contains('\n') && text.trim().length in 1..80))

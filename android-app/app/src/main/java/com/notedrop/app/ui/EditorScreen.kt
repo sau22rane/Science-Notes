@@ -171,6 +171,9 @@ fun EditorScreen(
     var tagAllAsk by remember { mutableStateOf(false) }
     var tableDraft by remember { mutableStateOf<TableDraft?>(null) }
     var reading by remember { mutableStateOf(prefs.readingMode) }
+    var toTextBusy by remember { mutableStateOf(false) }
+    var liveType by remember { mutableStateOf(prefs.liveType) }
+    val live = remember { LiveWriter(ctx, scope) }
     var tabsShown by remember { mutableStateOf(true) }
     var tabsPoke by remember { mutableIntStateOf(0) }
     // The typed headline above where you're reading (the "category" in the status line), and its page.
@@ -207,6 +210,7 @@ fun EditorScreen(
             if (linked >= 0) openAt(linked) else if (startPage >= 0) openAt(startPage) else if (resume > 0) openAt(resume)
             listener = object : NotebookView.Listener {
                 override fun onContentChanged() { edits++ }
+                override fun onPenStroke(pageIndex: Int, stroke: Stroke) { if (liveType) live.onStroke(pageIndex, stroke) }
                 override fun onUndoStateChanged(u: Boolean, r: Boolean) { canUndo = u; canRedo = r }
                 override fun onSelectionChanged(has: Boolean) { hasSelection = has; if (has) tool = Tool.LASSO }
                 override fun onTextRequest(pageIndex: Int, x: Float, y: Float, existing: TextItem?) {
@@ -258,6 +262,7 @@ fun EditorScreen(
             }
         }
     }
+    live.view = view; live.note = note
 
     /** New page in the same size and template as its neighbour (or the defaults after a PDF page). */
     addPageAt = { at ->
@@ -782,6 +787,10 @@ fun EditorScreen(
                         if (horizontal) MenuItem(Icons.Outlined.AutoStories, if (view.curl) "Book-style page turn ✓" else "Book-style page turn") {
                             menu = false; view.curl = !view.curl; prefs.pageCurl = view.curl
                         }
+                        MenuItem(Icons.Outlined.TextFields, if (liveType) "Type as I write ✓" else "Type as I write") {
+                            menu = false; liveType = !liveType; prefs.liveType = liveType; live.reset()
+                            SyncEvents.post(if (liveType) "Each word you finish is typed when the model is sure of it" else "Typing as you write is off")
+                        }
                         MenuItem(Icons.Outlined.PanTool, if (fingerDraws) "Draw with finger ✓" else "Draw with finger") {
                             menu = false; fingerDraws = !fingerDraws; prefs.fingerDraws = fingerDraws; view.fingerDraws = fingerDraws
                         }
@@ -850,6 +859,27 @@ fun EditorScreen(
                     TextButton(onClick = { view.renderSelection()?.let { latex = LatexRequest(page.first, it, whole = false, strokes = view.selectionStrokes()) } }) {
                         Icon(Icons.Outlined.Functions, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
                         Text("To LaTeX", fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(enabled = !toTextBusy, onClick = {
+                        val (pi, ink) = view.selectedStrokes() ?: return@TextButton
+                        toTextBusy = true
+                        SyncEvents.post("Reading the handwriting…")
+                        scope.launch {
+                            try {
+                                val lines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    runCatching { com.notedrop.app.latex.HwRecognizer.readLines(ctx, ink) }
+                                }.getOrElse { SyncEvents.post("Couldn't read it: ${it.message}"); return@launch }
+                                val (placed, used, kept) = handPlacement(ctx, lines, note.pages[pi])
+                                if (placed.isEmpty()) { SyncEvents.post("Not sure about any of it · left as handwriting"); return@launch }
+                                if (view.selectedStrokes()?.first != pi) return@launch // selection changed meanwhile
+                                view.replaceSelectionInk(used, placed)
+                                edits++; saveAndExport()
+                                SyncEvents.post("Typed" + (if (kept > 0) " · $kept left as handwriting (maths, or not sure)" else "") + " · Undo to go back")
+                            } finally { toTextBusy = false }
+                        }
+                    }) {
+                        Icon(Icons.Outlined.TextFields, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
+                        Text(if (toTextBusy) "Reading…" else "To text", fontWeight = FontWeight.SemiBold)
                     }
                     TextButton(onClick = {
                         val (_, strokes) = view.selectedStrokes() ?: return@TextButton
@@ -1202,9 +1232,9 @@ fun EditorScreen(
             request = req,
             prefs = prefs,
             onDismiss = { latex = null },
-            onAccepted = { claude, kept ->
+            onAccepted = { first, kept, model ->
                 com.notedrop.app.model.TrainingData.record(ctx, req.key, note.id, req.pageIndex, req.whole, req.image,
-                    req.strokes, claude, kept, LatexClient.MODEL)
+                    req.strokes, first, kept, model)
             },
             onSaveToNote = { tex ->
                 applyMath(req.pageIndex, tex)
@@ -1212,11 +1242,53 @@ fun EditorScreen(
                 edits++
                 saveAndExport()
             },
-            onInsertAsText = { tex ->
+            onInsertAsText = { tex, lines ->
                 val p = note.pages[req.pageIndex]
+                val body = tex.lines().filterNot { it.trim().startsWith("% keywords", ignoreCase = true) }.joinToString("\n").trim()
                 applyMath(req.pageIndex, tex)
-                view.putText(req.pageIndex, null, tex.lines().filterNot { it.trim().startsWith("% keywords", ignoreCase = true) }.joinToString("\n").trim(),
-                    22f, 60f, (p.height * 0.1f), headline = false)
+                // The LaTeX goes to the note's .tex; the page gets readable text (text boxes don't render LaTeX).
+                note.latex = note.latex + LatexSnippet(req.pageIndex, tex, System.currentTimeMillis())
+                val text = com.notedrop.app.latex.TexText.toText(body).lines().filter { it.isNotBlank() }.joinToString("\n")
+                val sel = view.selectionBounds()?.takeIf { !req.whole && it.first == req.pageIndex }?.second
+                if (sel != null) {
+                    // Replace the handwriting: the ink goes (Undo brings it back), the text takes its place,
+                    // each line at its handwritten baseline with lowercase letters as tall as yours.
+                    com.notedrop.app.render.PageRenderer.init(ctx)
+                    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        textSize = 100f; com.notedrop.app.render.PageRenderer.handFace?.let { typeface = it } }
+                    val xr = android.graphics.Rect().also { paint.getTextBounds("x", 0, 1, it) }.height() / 100f
+                    fun sizeFor(xh: Float) = (xh / xr).coerceIn(8f, 60f)
+                    fun topFor(baseline: Float, size: Float) = baseline + paint.apply { textSize = size }.fontMetrics.top
+                    val typed = text.lines()
+                    val unedited = lines != null && tex.trim() == lines.joinToString("\n\n") { it.tex }.trim()
+                    if (unedited) {
+                        // As read: each word where its ink was; words the model isn't sure of stay handwritten.
+                        val (placed, used, kept) = handPlacement(ctx, lines!!, p)
+                        if (placed.isEmpty()) SyncEvents.post("Not sure about any of it · left as handwriting")
+                        else {
+                            view.replaceSelectionInk(used, placed)
+                            if (kept > 0) SyncEvents.post("$kept left as handwriting (maths, or not sure) · Undo to go back")
+                        }
+                    } else {
+                    view.deleteSelection()
+                    if (lines != null && lines.size == typed.size) {
+                        typed.zip(lines).forEach { (t, l) ->
+                            val size = sizeFor(lines.minOf { it.xHeight })
+                            view.putText(req.pageIndex, null, t, size, l.x0, topFor(l.baseline, size), headline = false,
+                                width = (p.width - l.x0 - 10f).coerceAtLeast(200f), font = "hand")
+                        }
+                    } else {
+                        // Edited into a different number of lines: one box at the selection, average size.
+                        val size = lines?.map { it.xHeight }?.sorted()?.let { sizeFor(it[it.size / 2]) } ?: (sel.height() / typed.size * 0.55f).coerceIn(16f, 30f)
+                        view.putText(req.pageIndex, null, text, size, sel.left, sel.top, headline = false,
+                            width = (p.width - sel.left - 10f).coerceAtLeast(200f), font = "hand")
+                    }
+                    }
+                } else {
+                    view.putText(req.pageIndex, null, text, 22f, 60f, (p.height * 0.1f), headline = false)
+                }
+                edits++
+                saveAndExport()
             },
         )
     }
@@ -1767,4 +1839,112 @@ private fun LaptopDialog(share: com.notedrop.app.sync.BookRemote, onShowHere: ()
             }
         },
     )
+}
+
+/**
+ * Where each word read from the handwriting goes: at its own ink's left edge, on its line's baseline,
+ * lowercase letters as tall as yours. Words the model isn't sure of are skipped (their ink stays).
+ * Returns the text to place, the strokes it replaces, and how many words were skipped.
+ */
+private fun handPlacement(ctx: android.content.Context, lines: List<com.notedrop.app.latex.HwRecognizer.Line>, page: Page, fixed: Float? = null):
+    Triple<List<NotebookView.Placed>, Set<Long>, Int> {
+    val pageW = page.width
+    PageRenderer.init(ctx)
+    val hand = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 100f; PageRenderer.handFace?.let { typeface = it } }
+    val plain = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 100f }
+    val xr = android.graphics.Rect().also { hand.getTextBounds("x", 0, 1, it) }.height() / 100f
+    val placed = ArrayList<NotebookView.Placed>(); val used = HashSet<Long>(); var kept = 0
+    fun shown(w: com.notedrop.app.latex.HwRecognizer.Word) = com.notedrop.app.latex.TexText.toText(w.tex).trim()
+    fun widthAt100(t: String) = PageRenderer.handWidth(t, 100f)
+    // One size for the whole selection: typed words about as wide as your handwritten ones (the lower
+    // quartile, so a sprawling word doesn't blow it up), but letters at most 1.4× as tall as yours.
+    val sure = lines.flatMap { l -> l.words.filter { it.sure && it.plain && it.strokes.isNotEmpty() && shown(it).length >= 2 }.map { l to it } }
+    val fits = sure.map { (_, w) -> (w.x1 - w.x0) / widthAt100(shown(w)) * 100f }.filter { it > 0f }.sorted()
+    val xhSize = (lines.filter { it.words.isNotEmpty() }.minOfOrNull { it.xHeight } ?: 10f) / xr
+    // On ruled paper the text fits the squares: tall letters fill ~3/4 of a square (a gap left at the top)
+    // and each line sits on the ruled line nearest its handwriting.
+    val ruled = ruling(page)
+    val asc = android.graphics.Rect().also { hand.getTextBounds("lhdkbAT", 0, 7, it) }.let { -it.top / 100f }
+    val size = (ruled?.let { it.second * 0.72f / asc } ?: fixed
+        ?: (if (fits.isEmpty()) xhSize else minOf(fits[fits.size / 4], xhSize * 1.4f)) * 1.3f).coerceIn(10f, 60f)
+    fun snap(b: Float) = ruled?.let { (o, sp) -> o + Math.round((b - o) / sp) * sp } ?: b
+    hand.textSize = size; plain.textSize = size
+    val gap = hand.measureText(" ")
+    for (l in lines) {
+        // Each handwritten line, left to right: every sure word is centred over its own ink and never runs
+        // into the word before it (typed, or left handwritten); unsure words stay as ink.
+        for ((inkBase, ws) in l.words.groupBy { it.baseline }) {
+            val baseline = snap(inkBase)
+            var end = Float.NEGATIVE_INFINITY
+            for (w in ws.sortedBy { it.x0 }) {
+                val text = shown(w)
+                if (!w.sure || !w.plain || w.strokes.isEmpty() || text.isEmpty()) { kept++; end = maxOf(end, w.x1); continue }
+                val tw = PageRenderer.handWidth(text, size)
+                val x = maxOf((w.x0 + w.x1) / 2 - tw / 2, end + gap)
+                // the layout's first baseline sits |top| below y; symbols use the system font, which may reach higher
+                val top = if (text.all { PageRenderer.handChar(it) }) hand.fontMetrics.top else minOf(hand.fontMetrics.top, plain.fontMetrics.top)
+                placed += NotebookView.Placed(text, x, baseline + top, size, (tw + size).coerceAtMost(pageW - x - 4f).coerceAtLeast(40f), "hand", w.strokes)
+                used += w.strokes; end = x + tw
+            }
+        }
+    }
+    return Triple(placed, used, kept)
+}
+
+/**
+ * Type as you write: strokes of the word being written collect here; when a stroke starts a new word
+ * (well to the right of it, or on another line) the finished word is read on the Tab and, if the model
+ * is sure of it, replaced by text at the page's typed-text size. Words it isn't sure of stay as ink.
+ */
+private class LiveWriter(val ctx: android.content.Context, val scope: kotlinx.coroutines.CoroutineScope) {
+    var view: NotebookView? = null
+    var note: Note? = null
+    private var page = -1
+    private val word = ArrayList<Stroke>()
+    private var last: kotlinx.coroutines.Job? = null
+
+    fun reset() { word.clear(); page = -1 }
+
+    private fun box(s: Stroke): android.graphics.RectF = PageRenderer.strokeBounds(s)
+
+    fun onStroke(pi: Int, s: Stroke) {
+        if (pi != page) { word.clear(); page = pi }
+        if (word.isNotEmpty()) {
+            val b = box(s)
+            val g = android.graphics.RectF(box(word[0])).also { r -> word.forEach { r.union(box(it)) } }
+            val hs = word.map { box(it).height() }.filter { it >= 4f }.sorted()
+            val xh = if (hs.isEmpty()) 10f else hs[(hs.size * 0.35f).toInt().coerceAtMost(hs.size - 1)]
+            val sameLine = b.centerY() in (g.top - xh)..(g.bottom + xh)
+            val newWord = !sameLine || b.left > g.right + maxOf(1.2f * xh, 9f) || b.right < g.left - 2 * xh
+            if (newWord) { convert(pi, word.toList()); word.clear() }
+        }
+        word += s
+    }
+
+    private fun convert(pi: Int, strokes: List<Stroke>) {
+        val prev = last
+        last = scope.launch {
+            prev?.join() // one word at a time, in order
+            val lines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { com.notedrop.app.latex.HwRecognizer.readLines(ctx, strokes) }.getOrNull()
+            } ?: return@launch
+            val p = note?.pages?.getOrNull(pi) ?: return@launch
+            val sizes = p.texts.filter { it.font == "hand" }.map { it.size }.sorted()
+            val (placed, used, _) = handPlacement(ctx, lines, p, sizes.getOrNull(sizes.size / 2))
+            if (placed.isEmpty()) return@launch
+            // the pen may be down on the page right now: try again shortly
+            repeat(20) { if (view?.replaceInk(pi, used, placed) == true) return@launch; kotlinx.coroutines.delay(250) }
+        }
+    }
+}
+
+/** The ruled lines of a page: (y of the first line, spacing), or null on plain and PDF pages. */
+private fun ruling(page: Page): Pair<Float, Float>? {
+    val sp = (if (page.spacing > 0f) page.spacing else legacySpacing(page.background)).coerceAtLeast(6f)
+    return when (page.background) {
+        Background.GRID, Background.DOTTED -> (page.height % sp) / 2f to sp
+        Background.ENGINEERING -> ((page.height % (sp * 5)) / 2f) % sp to sp
+        Background.LINED, Background.DERIVATION -> sp * 3.5f to sp
+        else -> null
+    }
 }

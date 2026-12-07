@@ -60,6 +60,7 @@ object Exporter {
      * the note, its place and the vault are the same as at its last export ([force] writes anyway).
      */
     suspend fun export(ctx: Context, note: Note, force: Boolean = false): Boolean? = mutex.withLock {
+        com.notedrop.app.render.PageRenderer.init(ctx)
         val dir = NoteStore.dir(note.id)
         // A book's notes sit next to it, so the book goes into the vault first.
         BookStore.forNotes(note.id)?.let { runCatching { bookInVault(ctx, it) } }
