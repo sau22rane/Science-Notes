@@ -36,3 +36,5 @@ index.json
 .env
 *.keystore
 *.jks
+# Evaluation lines cut from my notes (ink + text)
+android-app/app/src/androidTest/assets/
