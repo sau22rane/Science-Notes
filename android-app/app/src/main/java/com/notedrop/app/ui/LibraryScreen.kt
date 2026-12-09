@@ -72,21 +72,23 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onReview: ()
     val targetFolder = if (folder == ALL || folder == BOOKS) "" else folder
     val books by com.notedrop.app.model.BookStore.books.collectAsStateWithLifecycle()
     // A book: the PDF is copied in once, with a notes notebook to go beside it.
-    val bookPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            busy = "Adding the book…"
-            scope.launch {
-                val b = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val bg = runCatching { Background.valueOf(prefs.defaultTemplate) }.getOrDefault(Background.GRID)
-                        val h = if (prefs.pageSize != "A4") tabletHeight(ctx) else A4_HEIGHT
-                        com.notedrop.app.model.BookStore.import(ctx, uri, displayName(ctx, uri), targetFolder, bg, prefs.defaultSpacing, h)
-                    }.getOrNull()
-                }
-                busy = null
-                if (b != null) onOpenBook(b.id) else dialog = LibDialog.Message("Couldn't open that PDF as a book.")
+    fun addBook(uri: Uri, notesId: String?) {
+        busy = "Adding the book…"
+        scope.launch {
+            val b = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bg = runCatching { Background.valueOf(prefs.defaultTemplate) }.getOrDefault(Background.GRID)
+                    val h = if (prefs.pageSize != "A4") tabletHeight(ctx) else A4_HEIGHT
+                    com.notedrop.app.model.BookStore.import(ctx, uri, displayName(ctx, uri), targetFolder, bg, prefs.defaultSpacing, h, notesId)
+                }.getOrNull()
             }
+            busy = null
+            if (b != null) onOpenBook(b.id) else dialog = LibDialog.Message("Couldn't open that PDF as a book.")
         }
+    }
+    // Then: a new notebook for its notes, or one you already have (several books can share one).
+    val bookPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) dialog = LibDialog.BookNotes(uri)
     }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -252,7 +254,15 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onReview: ()
                 title = { Text(if (sure) "Remove this book?" else "Book") },
                 text = {
                     if (sure) Text("The PDF is removed from SciNotes. Your notes notebook stays, with its labels pointing to a missing book.")
-                    else OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+                    else Column {
+                        OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        val notes = index.notes.firstOrNull { it.id == d.book.notesId }?.title ?: "a new notebook"
+                        val others = books.count { it.id != d.book.id && it.notesId == d.book.notesId }
+                        ActionRow(Icons.Outlined.MenuBook, "Notes go to: $notes" + if (others > 0) " (shared with $others other book${if (others == 1) "" else "s"})" else "") {
+                            dialog = LibDialog.MoveBookNotes(d.book)
+                        }
+                    }
                 },
                 confirmButton = {
                     if (sure) TextButton({ com.notedrop.app.model.BookStore.delete(d.book.id); dialog = null }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
@@ -266,6 +276,20 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onReview: ()
                     else TextButton({ sure = true }) { Text("Remove book…", color = MaterialTheme.colorScheme.error) }
                 },
             )
+        }
+        is LibDialog.BookNotes -> NotebookChooser("Notes for this book",
+            "Its notes can go to a new notebook, or to one you already have: several books can share one notebook.",
+            index.notes, books, current = null, onDismiss = { dialog = null }) { id -> dialog = null; addBook(d.uri, id) }
+        is LibDialog.MoveBookNotes -> NotebookChooser("Where should ${d.book.title}'s notes go?",
+            "New notes on this book go to the notebook you pick. Notes it already has stay where they are, and their labels still open the book.",
+            index.notes, books, current = d.book.notesId, onDismiss = { dialog = null }) { id ->
+            dialog = null
+            scope.launch(Dispatchers.IO) {
+                val target = id ?: NoteStore.create("${d.book.title} — notes", d.book.folder,
+                    runCatching { Background.valueOf(prefs.defaultTemplate) }.getOrDefault(Background.GRID), prefs.defaultSpacing,
+                    if (prefs.pageSize != "A4") tabletHeight(ctx) else A4_HEIGHT).id
+                com.notedrop.app.model.BookStore.moveNotes(d.book.id, target)
+            }
         }
         is LibDialog.Message -> AlertDialog({ dialog = null }, confirmButton = { TextButton({ dialog = null }) { Text("OK") } }, text = { Text(d.text) })
         LibDialog.NewFolder -> TextPrompt("New folder", "", "Create", onDismiss = { dialog = null }) {
@@ -352,6 +376,51 @@ private sealed interface LibDialog {
     data class Move(val meta: NoteMeta) : LibDialog
     data class ConfirmDelete(val meta: NoteMeta) : LibDialog
     data class BookActions(val book: com.notedrop.app.model.Book) : LibDialog
+    data class BookNotes(val uri: Uri) : LibDialog
+    data class MoveBookNotes(val book: com.notedrop.app.model.Book) : LibDialog
+}
+
+/**
+ * Picks the notebook a book's notes go to: a new one (null) or one in the library, with the books
+ * already sharing each one shown under it. [current] is marked and can't be picked again.
+ */
+@Composable
+private fun NotebookChooser(title: String, explain: String, notes: List<NoteMeta>, books: List<com.notedrop.app.model.Book>,
+                            current: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val shown = notes.filter { q.isBlank() || it.title.contains(q.trim(), true) || it.folder.contains(q.trim(), true) }
+        .sortedWith(compareBy<NoteMeta>({ it.id != current }, { b -> books.none { it.notesId == b.id } }, { -it.modified }))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.MenuBook, null) },
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(explain, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                ActionRow(Icons.Filled.Add, "A new notebook") { onPick(null) }
+                OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("Find a notebook") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth())
+                LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                    items(shown, key = { it.id }) { m ->
+                        val with = books.filter { it.notesId == m.id }.joinToString(", ") { it.title }
+                        val here = m.id == current
+                        TextButton({ if (!here) onPick(m.id) }, Modifier.fillMaxWidth(), enabled = !here) {
+                            Icon(Icons.Outlined.Description, null, Modifier.size(20.dp)); Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(m.title + if (here) " (now)" else "", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = if (here) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                val sub = listOfNotNull(m.folder.ifBlank { null }, with.ifBlank { null }?.let { "notes on $it" }).joinToString(" · ")
+                                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 fun Background.label() = when (this) {

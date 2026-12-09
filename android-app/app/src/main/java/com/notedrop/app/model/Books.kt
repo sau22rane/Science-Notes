@@ -38,6 +38,8 @@ data class Book(
     val follow: Boolean = true,
     /** Other places in the vault with the same PDF (opened from there on the Mac). */
     val alsoAt: List<String> = emptyList(),
+    /** Notebooks this book's notes used to go to, before it was moved to [notesId]. */
+    val earlierNotes: List<String> = emptyList(),
 )
 
 /**
@@ -140,8 +142,31 @@ object BookStore {
     fun pdf(id: String) = File(dir(id), "book.pdf")
     fun cover(id: String) = File(dir(id), "cover.png")
     fun get(id: String?): Book? = id?.let { i -> _books.value.firstOrNull { it.id == i } }
-    /** The book a notebook was made for. */
-    fun forNotes(noteId: String): Book? = _books.value.firstOrNull { it.notesId == noteId }
+    /**
+     * The book a notebook belongs with (its PDF goes next to that book in the vault). When several
+     * books share the notebook, the one it was made for: a book never moved, then the oldest. A
+     * notebook a book was moved away from still belongs with it.
+     */
+    fun forNotes(noteId: String): Book? = homeOf(_books.value, noteId)
+
+    /** Every book whose notes go to [noteId]. */
+    fun sharing(noteId: String): List<Book> = _books.value.filter { it.notesId == noteId }.sortedBy { it.created }
+
+    fun homeOf(books: List<Book>, noteId: String): Book? =
+        books.filter { it.notesId == noteId }.minWithOrNull(compareBy({ it.earlierNotes.isNotEmpty() }, { it.created }))
+            ?: books.filter { noteId in it.earlierNotes }.minByOrNull { it.created }
+
+    /**
+     * From now on [bookId]'s notes go to the notebook [noteId]. Nothing is copied or removed: the
+     * old notebook keeps its notes, and their labels still open the book.
+     */
+    fun moveNotes(bookId: String, noteId: String) = synchronized(this) {
+        val b = get(bookId) ?: return@synchronized
+        if (b.notesId == noteId) return@synchronized
+        val n = NoteStore.load(noteId)
+        if (get(n.bookId) == null) { n.bookId = bookId; NoteStore.save(n) }
+        save(b.copy(notesId = noteId, earlierNotes = (b.earlierNotes - noteId + b.notesId).distinct()))
+    }
 
     fun save(b: Book) = synchronized(this) {
         val d = dir(b.id).apply { mkdirs() }
@@ -153,17 +178,18 @@ object BookStore {
 
     fun update(id: String, f: (Book) -> Book) { get(id)?.let { save(f(it)) } }
 
-    /** Copies a PDF in as a book and makes its notes notebook (in [folder]). */
-    fun import(ctx: Context, uri: Uri, title: String, folder: String, background: Background, spacing: Float, pageHeight: Float): Book {
+    /** Copies a PDF in as a book, its notes going to [notesId] or a new notebook (in [folder]). */
+    fun import(ctx: Context, uri: Uri, title: String, folder: String, background: Background, spacing: Float, pageHeight: Float,
+               notesId: String? = null): Book {
         val id = UUID.randomUUID().toString()
         val d = dir(id).apply { mkdirs() }
         val pdf = File(d, "book.pdf")
         try {
             ctx.contentResolver.openInputStream(uri)!!.use { input -> pdf.outputStream().use { input.copyTo(it) } }
             val count = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } }
-            val notes = NoteStore.create("$title — notes", folder, background, spacing, pageHeight)
-            notes.bookId = id
-            NoteStore.save(notes)
+            val notes = notesId?.let { NoteStore.load(it) }
+                ?: NoteStore.create("$title — notes", folder, background, spacing, pageHeight)
+            if (get(notes.bookId) == null) { notes.bookId = id; NoteStore.save(notes) }
             val b = Book(id, title, folder, System.currentTimeMillis(), count, notes.id)
             save(b)
             return b

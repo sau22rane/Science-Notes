@@ -113,6 +113,8 @@ fun EditorScreen(
     onClose: () -> Unit, onOpenNote: (String, Int) -> Unit = { _, _ -> },
     /** Open with the book beside the notes, at this book page (-1: where you left it). */
     showBook: Boolean = false, bookStartPage: Int = -1,
+    /** The book these notes were opened from (a notebook can hold notes on several books). */
+    bookId: String? = null,
     onOpenBook: (String, Int) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
@@ -279,9 +281,20 @@ fun EditorScreen(
 
     // ---------- the book beside the notes ----------
     val books by com.notedrop.app.model.BookStore.books.collectAsState()
-    val book = books.firstOrNull { it.id == note.bookId } ?: books.firstOrNull { it.notesId == note.id }
+    // A notebook shared by several books shows the one it was opened from, or the one open on the
+    // Mac, or else the book it was made for.
+    // It stays on that book when the Mac closes it.
+    val macBook = com.notedrop.app.sync.MacLink.session.collectAsState().value?.book?.id
+        ?.takeIf { id -> books.any { it.id == id && it.notesId == note.id } }
+    var pickedBook by remember { mutableStateOf(bookId ?: macBook) }
+    val book = books.firstOrNull { it.id == pickedBook }
+        ?: books.firstOrNull { it.id == note.bookId } ?: com.notedrop.app.model.BookStore.homeOf(books, note.id)
     var bookShown by remember { mutableStateOf(showBook && book != null) }
     var bookPage by remember { mutableIntStateOf(if (bookStartPage >= 0) bookStartPage else book?.lastPage ?: 0) }
+    LaunchedEffect(macBook) {
+        if (macBook == null || macBook == book?.id) return@LaunchedEffect
+        pickedBook = macBook; bookPage = books.firstOrNull { it.id == macBook }?.lastPage ?: 0
+    }
     var bookPopup by remember { mutableStateOf<BookPopup?>(null) }
     var coverage by remember { mutableStateOf(false) }
     var split by remember { mutableFloatStateOf(0.5f) }

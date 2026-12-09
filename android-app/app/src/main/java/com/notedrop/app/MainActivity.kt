@@ -124,7 +124,7 @@ private fun App(deepLink: MutableState<String?>) {
             val notesId = remember(id) { com.notedrop.app.model.BookStore.notesFor(id) }
             if (notesId == null) LaunchedEffect(Unit) { screen = "library" }
             else key(rest) {
-                EditorScreen(noteId = notesId, showBook = true, bookStartPage = bp, onClose = { screen = "library" },
+                EditorScreen(noteId = notesId, showBook = true, bookStartPage = bp, bookId = id, onClose = { screen = "library" },
                     onOpenNote = { other, p -> screen = "note:$other@$p" },
                     onOpenBook = { b, p -> screen = "book:$b@$p" })
             }
