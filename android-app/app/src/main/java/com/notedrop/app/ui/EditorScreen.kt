@@ -213,7 +213,7 @@ fun EditorScreen(
             if (linked >= 0) openAt(linked) else if (startPage >= 0) openAt(startPage) else if (resume > 0) openAt(resume)
             listener = object : NotebookView.Listener {
                 override fun onContentChanged() { edits++ }
-                override fun onPenStroke(pageIndex: Int, stroke: Stroke) { if (liveType) live.onStroke(pageIndex, stroke) }
+                override fun onPenStroke(pageIndex: Int, stroke: Stroke, downAt: Long, upAt: Long) { if (liveType) live.onStroke(pageIndex, stroke, downAt, upAt) }
                 override fun onUndoStateChanged(u: Boolean, r: Boolean) { canUndo = u; canRedo = r }
                 override fun onSelectionChanged(has: Boolean) { hasSelection = has; if (has) tool = Tool.LASSO }
                 override fun onTextRequest(pageIndex: Int, x: Float, y: Float, existing: TextItem?) {
@@ -911,6 +911,7 @@ fun EditorScreen(
                                 if (placed.isEmpty()) { SyncEvents.post("Not sure about any of it · left as handwriting"); return@launch }
                                 if (view.selectedStrokes()?.first != pi) return@launch // selection changed meanwhile
                                 view.replaceSelectionInk(used, placed)
+                                com.notedrop.app.latex.HwLog.i("Typed", "To text: " + placed.joinToString(" | ") { it.text } + " · $kept left as ink")
                                 edits++; saveAndExport()
                                 SyncEvents.post("Typed" + (if (kept > 0) " · $kept left as handwriting (maths, or not sure)" else "") + " · Undo to go back")
                             } finally { toTextBusy = false }
@@ -1894,7 +1895,8 @@ private fun handPlacement(ctx: android.content.Context, lines: List<com.notedrop
     val plain = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 100f }
     val xr = android.graphics.Rect().also { hand.getTextBounds("x", 0, 1, it) }.height() / 100f
     val placed = ArrayList<NotebookView.Placed>(); val used = HashSet<Long>(); var kept = 0
-    fun shown(w: com.notedrop.app.latex.HwRecognizer.Word) = com.notedrop.app.latex.TexText.toText(w.tex).trim()
+    val margin = PageRenderer.rightMarginX(page) // handwriting right of the margin line stays as it is
+    fun shown(w: com.notedrop.app.latex.HwRecognizer.Word) = w.text
     fun widthAt100(t: String) = PageRenderer.handWidth(t, 100f)
     // One size for the whole selection: typed words about as wide as your handwritten ones (the lower
     // quartile, so a sprawling word doesn't blow it up), but letters at most 1.4× as tall as yours.
@@ -1918,7 +1920,7 @@ private fun handPlacement(ctx: android.content.Context, lines: List<com.notedrop
             var end = Float.NEGATIVE_INFINITY
             for (w in ws.sortedBy { it.x0 }) {
                 val text = shown(w)
-                if (!w.sure || !w.plain || w.strokes.isEmpty() || text.isEmpty()) { kept++; end = maxOf(end, w.x1); continue }
+                if (!w.typable || w.strokes.isEmpty() || text.isEmpty() || (margin != null && (w.x0 + w.x1) / 2 > margin)) { kept++; end = maxOf(end, w.x1); continue }
                 val tw = PageRenderer.handWidth(text, size)
                 val x = maxOf((w.x0 + w.x1) / 2 - tw / 2, end + gap)
                 // the layout's first baseline sits |top| below y; symbols use the system font, which may reach higher
@@ -1932,49 +1934,179 @@ private fun handPlacement(ctx: android.content.Context, lines: List<com.notedrop
 }
 
 /**
- * Type as you write: strokes of the word being written collect here; when a stroke starts a new word
- * (well to the right of it, or on another line) the finished word is read on the Tab and, if the model
- * is sure of it, replaced by text at the page's typed-text size. Words it isn't sure of stay as ink.
+ * Type as you write: strokes of the word being written collect here. A stroke starts a new word when it
+ * is on another line, well to the right, or begins at or past the word's end after a pause (close-written
+ * words); after a longer pause the word is taken as finished. A finished word is read on the Tab and, if
+ * both readers agree on it, replaced by text. Words they don't agree on stay as ink.
  */
 private class LiveWriter(val ctx: android.content.Context, val scope: kotlinx.coroutines.CoroutineScope) {
+    companion object { const val IDLE_MS = 1500L; const val REJOIN_MS = 30_000L }
     var view: NotebookView? = null
     var note: Note? = null
     private var page = -1
     private val word = ArrayList<Stroke>()
     private var last: kotlinx.coroutines.Job? = null
+    private var lastUp = 0L
+    private var idle: kotlinx.coroutines.Job? = null
+    /** The last group's strokes that stayed handwriting (not agreed on): a word paused in the middle. */
+    private var left: List<Stroke> = emptyList(); private var leftPage = -1
 
-    fun reset() { word.clear(); page = -1 }
+    fun reset() { word.clear(); join = null; page = -1; idle?.cancel() }
 
     private fun box(s: Stroke): android.graphics.RectF = PageRenderer.strokeBounds(s)
 
-    fun onStroke(pi: Int, s: Stroke) {
-        if (pi != page) { word.clear(); page = pi }
+    fun onStroke(pi: Int, s: Stroke, downAt: Long, upAt: Long) {
+        // the column right of the page's margin line (quick reference, reasons) stays handwritten
+        val margin = note?.pages?.getOrNull(pi)?.let { PageRenderer.rightMarginX(it) }
+        if (margin != null && box(s).centerX() > margin) return
+        idle?.cancel()
+        if (pi != page) { word.clear(); join = null; page = pi }
         if (word.isNotEmpty()) {
             val b = box(s)
             val g = android.graphics.RectF(box(word[0])).also { r -> word.forEach { r.union(box(it)) } }
             val hs = word.map { box(it).height() }.filter { it >= 4f }.sorted()
             val xh = if (hs.isEmpty()) 10f else hs[(hs.size * 0.35f).toInt().coerceAtMost(hs.size - 1)]
+            val pause = downAt - lastUp
             val sameLine = b.centerY() in (g.top - xh)..(g.bottom + xh)
-            val newWord = !sameLine || b.left > g.right + maxOf(1.2f * xh, 9f) || b.right < g.left - 2 * xh
-            if (newWord) { convert(pi, word.toList()); word.clear() }
+            val wideGap = b.left > g.right + maxOf(1.2f * xh, 9f)
+            // close-written words: starts at or past the end of the word, after a pause (letters inside a word follow quickly)
+            // measured on your writing: between words the pen moves on 9+ units after a short lift (0.14-0.37 s);
+            // inside a word, strokes that start past its end do so by at most ~7 units. A pause alone doesn't
+            // end a word (you pause inside words too).
+            val pausedAfter = pause >= 120 && b.left - g.right >= 9f
+            val newWord = !sameLine || wideGap || pausedAfter || b.right < g.left - 2 * xh
+            com.notedrop.app.latex.HwLog.i("LiveWriter", "stroke pause=${pause}ms gap=${"%.1f".format(b.left - g.right)} xh=${"%.1f".format(xh)} -> ${if (newWord) "new word" else "same word"}")
+            if (newWord) { convert(pi, word.toList(), join); word.clear(); join = null }
         }
-        word += s
+        // the start of a group may continue ink left over from a pause mid-word (it wasn't typed): read them together
+        if (word.isEmpty() && left.isNotEmpty() && leftPage == pi) {
+            val b = box(s); val g = android.graphics.RectF(box(left[0])).also { r -> left.forEach { r.union(box(it)) } }
+            val onPage = note?.pages?.getOrNull(pi)?.strokes?.map { it.id }?.toSet() ?: emptySet()
+            val still = left.filter { it.id in onPage }
+            if (still.isNotEmpty() && b.centerY() in g.top..g.bottom && b.left - g.right in -2 * g.height()..9f) word.addAll(still)
+        }
+        // ...or continue a word typed a moment ago (a long pause mid-word, or an "s" added to it): when the
+        // group is read, that word's ink is read with it
+        if (word.isEmpty()) join = typedBefore(pi, s)
+        left = emptyList()
+        word += s; lastUp = upAt
+        // a longer pause: the word is finished
+        idle = scope.launch {
+            kotlinx.coroutines.delay(IDLE_MS)
+            if (page == pi && word.isNotEmpty()) { convert(pi, word.toList(), join); word.clear(); join = null }
+        }
     }
 
-    private fun convert(pi: Int, strokes: List<Stroke>) {
+    /** Words typed lately: the ink stroke ids each replaced, and when. */
+    private val recent = ArrayList<Pair<Set<Long>, Long>>()
+
+    /** The typed word the group being written may continue (read with it when the group is finished). */
+    private var join: TextItem? = null
+
+    /**
+     * A word typed in the last 30 s that stroke [s] continues: on the same line (the middle of the stroke
+     * within the word's ink, so writing on the next line below it doesn't count), starting past the
+     * middle of the word and no more than 9 units after its end.
+     */
+    private fun typedBefore(pi: Int, s: Stroke): TextItem? {
+        val now = android.os.SystemClock.uptimeMillis()
+        recent.removeAll { now - it.second > REJOIN_MS }
+        if (recent.isEmpty()) return null
+        val p = note?.pages?.getOrNull(pi) ?: return null
+        val b = box(s)
+        for (t in p.texts) {
+            val ink = t.ink ?: continue
+            if (t.font != "hand" || ink.isEmpty() || recent.none { r -> ink.any { it.id in r.first } }) continue
+            val g = android.graphics.RectF(box(ink[0])).also { r -> ink.forEach { r.union(box(it)) } }
+            val textRight = t.x + PageRenderer.handWidth(t.text, t.size)
+            // measured from the end of the typed text (what you see; its ink, now hidden, can reach further)
+            val gap = b.left - textRight
+            if (b.centerY() !in g.top..g.bottom) continue
+            if (b.left < g.left + g.width() / 2 || gap > 6f) continue
+            com.notedrop.app.latex.HwLog.i("LiveWriter", "may continue typed '${t.text}' (gap=${"%.1f".format(gap)})")
+            return t
+        }
+        return null
+    }
+
+    private fun convert(pi: Int, strokes: List<Stroke>, join: TextItem?) {
         val prev = last
         last = scope.launch {
             prev?.join() // one word at a time, in order
-            val lines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { com.notedrop.app.latex.HwRecognizer.readLines(ctx, strokes) }.getOrNull()
-            } ?: return@launch
+            // a continued typed word: read again together; it's replaced only if the whole is typed,
+            // otherwise it stays as it was and the new strokes are read on their own
+            val p0 = note?.pages?.getOrNull(pi)
+            val j = join?.takeIf { t -> p0?.texts?.any { it.id == t.id } == true }
+            if (j != null) {
+                val ink = j.ink!!; val ids = ink.map { it.id }.toSet()
+                val lines = read(ink + strokes) ?: return@launch
+                val p = note?.pages?.getOrNull(pi) ?: return@launch
+                val (placed, used, _) = handPlacement(ctx, lines, p, fixedSize(p))
+                // the whole must be a real word: two close-written words read as one ("Coulombrepulsion") aren't
+                val whole = placed.firstOrNull { pl -> pl.inkIds.any { it in ids } }?.text
+                val real = whole != null && (letters(whole) == letters(j.text) || com.notedrop.app.latex.HwSpeller.known(letters(whole)) ||
+                    !com.notedrop.app.latex.HwSpeller.known(letters(j.text)))
+                if (used.containsAll(ids) && real) {
+                    com.notedrop.app.latex.HwLog.i("LiveWriter", "rejoin typed '${j.text}' -> " + placed.joinToString(" | ") { it.text })
+                    if (word.isEmpty()) { left = strokes.filter { it.id !in used }; leftPage = pi }
+                    logTyped(lines, placed)
+                    repeat(20) {
+                        if (view?.retype(pi, j.id, used - ids, placed) == true) { placedOk(placed, ink + strokes); return@launch }
+                        kotlinx.coroutines.delay(250)
+                    }
+                    return@launch
+                }
+                com.notedrop.app.latex.HwLog.i("LiveWriter", "rejoin typed '${j.text}' not typed as a whole (${whole ?: "-"}): kept; new strokes read alone")
+            }
+            val lines = read(strokes) ?: return@launch
             val p = note?.pages?.getOrNull(pi) ?: return@launch
-            val sizes = p.texts.filter { it.font == "hand" }.map { it.size }.sorted()
-            val (placed, used, _) = handPlacement(ctx, lines, p, sizes.getOrNull(sizes.size / 2))
+            // letters added to a typed word, read on their own: "ar" + "e" makes "are" (a word in the dictionary)
+            if (j != null) {
+                val w = lines.flatMap { it.words }.singleOrNull()
+                val combo = w?.takeIf { it.sure && it.plain }?.let { j.text + it.text }
+                if (w != null && combo != null && com.notedrop.app.latex.HwSpeller.known(letters(combo)) && p.texts.any { it.id == j.id }) {
+                    val inkIds = j.ink!!.map { it.id } + w.strokes
+                    val pl = NotebookView.Placed(combo, j.x, j.y, j.size, PageRenderer.handWidth(combo, j.size) + j.size, "hand", inkIds.toSet())
+                    com.notedrop.app.latex.HwLog.i("LiveWriter", "added to typed '${j.text}': $combo")
+                    if (word.isEmpty()) { left = strokes.filter { it.id !in w.strokes }; leftPage = pi }
+                    repeat(20) {
+                        if (view?.retype(pi, j.id, w.strokes, listOf(pl)) == true) { placedOk(listOf(pl), j.ink + strokes); return@launch }
+                        kotlinx.coroutines.delay(250)
+                    }
+                    return@launch
+                }
+            }
+            val (placed, used, _) = handPlacement(ctx, lines, p, fixedSize(p))
+            if (word.isEmpty()) { left = strokes.filter { it.id !in used }; leftPage = pi }
+            logTyped(lines, placed)
             if (placed.isEmpty()) return@launch
             // the pen may be down on the page right now: try again shortly
-            repeat(20) { if (view?.replaceInk(pi, used, placed) == true) return@launch; kotlinx.coroutines.delay(250) }
+            repeat(20) {
+                if (view?.replaceInk(pi, used, placed) == true) { placedOk(placed, strokes); return@launch }
+                kotlinx.coroutines.delay(250)
+            }
         }
+    }
+
+    private fun letters(t: String) = t.filter { it.isLetter() }.lowercase()
+
+    private suspend fun read(strokes: List<Stroke>) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        runCatching { com.notedrop.app.latex.HwRecognizer.readLines(ctx, strokes) }.getOrNull()
+    }
+
+    private fun fixedSize(p: Page): Float? { val sizes = p.texts.filter { it.font == "hand" }.map { it.size }.sorted(); return sizes.getOrNull(sizes.size / 2) }
+
+    private fun logTyped(lines: List<com.notedrop.app.latex.HwRecognizer.Line>, placed: List<NotebookView.Placed>) =
+        com.notedrop.app.latex.HwLog.i("Typed", "live: " + (if (placed.isEmpty()) "nothing" else placed.joinToString(" | ") { it.text }) +
+            " · left as ink: " + lines.flatMap { it.words }.filter { !it.typable }.joinToString(" | ") { it.tex })
+
+    private fun placedOk(placed: List<NotebookView.Placed>, strokes: List<Stroke>) {
+        val now = android.os.SystemClock.uptimeMillis(); placed.forEach { recent += it.inkIds.toSet() to now }
+        com.notedrop.app.latex.HwLog.i("Placed", placed.joinToString(" | ") { pl ->
+            val ink = strokes.filter { it.id in pl.inkIds }.map { box(it) }
+            val g = android.graphics.RectF(ink.firstOrNull() ?: android.graphics.RectF()).also { r -> ink.forEach { r.union(it) } }
+            "${pl.text} text x=${pl.x.toInt()}..${(pl.x + PageRenderer.handWidth(pl.text, pl.size)).toInt()} y=${pl.y.toInt()} size=${"%.1f".format(pl.size)} " +
+                "ink x=${g.left.toInt()}..${g.right.toInt()} y=${g.top.toInt()}..${g.bottom.toInt()}" })
     }
 }
 

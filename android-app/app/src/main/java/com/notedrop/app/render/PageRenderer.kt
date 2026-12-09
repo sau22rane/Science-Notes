@@ -113,6 +113,19 @@ object PageRenderer {
     fun refColumnX(w: Float, first: Float, sp: Float): Float =
         first + Math.round((w * (1f - 11f / 60f) - first) / sp) * sp
 
+    /**
+     * The x of the page's right margin line, or null if it has none: the quick-reference column on grid
+     * paper, the reasons column on derivation paper. Handwriting right of it isn't typed.
+     */
+    fun rightMarginX(page: com.notedrop.app.model.Page): Float? {
+        val sp = (if (page.spacing > 0f) page.spacing else legacySpacing(page.background)).coerceAtLeast(6f)
+        return when (page.background) {
+            Background.GRID -> refColumnX(page.width, (page.width % sp) / 2f, sp)
+            Background.DERIVATION -> page.width - 230f
+            else -> null
+        }
+    }
+
     private fun refColumn(c: Canvas, w: Float, h: Float, first: Float, sp: Float) {
         val x = refColumnX(w, first, sp)
         c.drawLine(x, 0f, x, h, refPaint)

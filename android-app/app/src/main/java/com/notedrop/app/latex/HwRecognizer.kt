@@ -72,16 +72,32 @@ object HwRecognizer {
      * it was read from, and how sure the model is (the lowest CTC posterior of its characters).
      */
     data class Word(val tex: String, val x0: Float, val strokes: Set<Long> = emptySet(), val conf: Float = 0f,
-                    val x1: Float = x0, val baseline: Float = 0f) {
+                    val x1: Float = x0, val baseline: Float = 0f,
+                    /** Whether ML Kit read the same word; null when it couldn't be asked. */
+                    val agreed: Boolean? = null) {
         val math get() = tex.contains('$') || tex.contains('\\')
-        /** Sure enough to replace the ink (on the validation lines ~71% of such words were exactly right). */
-        val sure get() = conf >= 0.5f
         /**
-         * A plain word: letters (with an apostrophe or hyphen inside, punctuation after), or $..$ around two
-         * or more letters (the model's way of writing a short word on its own). Maths, numbers and symbols
+         * Sure enough to replace the ink: ML Kit read the same word (~95% right on the validation and test
+         * lines); without ML Kit, our confidence of at least 0.5 (~78%).
+         */
+        val sure get() = agreed ?: (conf >= 0.5f)
+        /**
+         * A plain word: letters (with an apostrophe or hyphen inside, punctuation after), ignoring any $ (the
+         * model often writes a word on its own as $word$ or $word: on the validation and test lines that typed
+         * 1% more of your words at the same ~95% right). Maths, numbers and symbols
          * aren't typed: they look better in your hand.
          */
-        val plain get() = WORD.matches(tex) || (MATH_WORD.matchEntire(tex) != null)
+        val plain get() = WORD.matches(tex.replace("$", ""))
+        /** The word as typed: a plain word without the $ the model sometimes puts round (or before) a lone word. */
+        val text get() = if (plain) tex.replace("$", "") else TexText.toText(tex).trim()
+        /**
+         * A letter on its own (f, m, b, Y, (m)...): in your notes almost always a variable, so it stays in your
+         * hand. Only "a", "A" and "I" are words. Also a letter repeated ("SS" is how a double integral reads).
+         */
+        val lone get() = text.filter { it.isLetter() }.let { l -> l.length == 1 && l !in setOf("a", "A", "I") ||
+            l.length in 2..3 && l.all { c -> c == l[0] } } // "SS": a double integral
+        /** Typed in place of the ink: a plain word both readers agree on (and not a lone letter). */
+        val typable get() = sure && plain && !lone
     }
 
     /** All handwriting in [strokes] as LaTeX: one output line per handwritten line. */
@@ -123,6 +139,65 @@ object HwRecognizer {
         return words.mapIndexed { i, w -> val b = if (group[i] >= 0) base.getValue(group[i]) else prev; prev = b; w.copy(baseline = b) }
     }
 
+    /**
+     * Marks the plain words ML Kit read the same way (matched in order, a longest common subsequence of
+     * the two lists of words). [ml] null: ML Kit wasn't available, nothing is marked.
+     */
+    internal fun agree(ours: List<Word>, ml: String?): List<Word> {
+        if (ml == null) return ours
+        HwLog.i(TAG, "ML Kit: $ml")
+        val b = mlWords(ml)
+        val bk = b.map { it.lowercase() }
+        // each of our words as plain letters: a word written as maths by mistake ($H_{ow}$) counts as "How"
+        val a = ours.map { flat(it.tex)?.let { f -> MlInk.words(f).joinToString(" ").takeIf { k -> k.isNotEmpty() && ' ' !in k } } }
+        // alignment: skip one of ours, skip one of ML Kit's, match one word, or match two of ours written as
+        // one word ("eigen functions" / "eigenfunctions", "consider red" / "considered")
+        val n = a.size; val m = b.size
+        val S = Array(n + 1) { IntArray(m + 1) }
+        for (i in 1..n) for (j in 1..m) {
+            var s = maxOf(S[i - 1][j], S[i][j - 1])
+            if (a[i - 1] != null && a[i - 1] == bk[j - 1]) s = maxOf(s, S[i - 1][j - 1] + 2)
+            if (i >= 2 && a[i - 1] != null && a[i - 2] != null && a[i - 2] + a[i - 1] == bk[j - 1]) s = maxOf(s, S[i - 2][j - 1] + 3)
+            S[i][j] = s
+        }
+        val out = ArrayList<Word>(); var i = n; var j = m
+        val tail = ArrayList<Word>()
+        while (i > 0) {
+            when {
+                j > 0 && a[i - 1] != null && a[i - 1] == bk[j - 1] && S[i][j] == S[i - 1][j - 1] + 2 -> {
+                    tail += ours[i - 1].copy(tex = flat(ours[i - 1].tex)!!, agreed = true); i--; j-- }
+                j > 0 && i >= 2 && a[i - 1] != null && a[i - 2] != null && a[i - 2] + a[i - 1] == bk[j - 1] && S[i][j] == S[i - 2][j - 1] + 3 -> {
+                    val l = ours[i - 2]; val r = ours[i - 1]
+                    val joined = flat(l.tex)!!.trimEnd { !it.isLetter() } + flat(r.tex)!!
+                    tail += l.copy(tex = joined, x1 = maxOf(l.x1, r.x1), strokes = l.strokes + r.strokes,
+                        conf = minOf(l.conf, r.conf), agreed = true); i -= 2; j-- }
+                j > 0 && S[i][j] == S[i][j - 1] -> j--
+                else -> { tail += ours[i - 1].copy(agreed = false); i-- }
+            }
+        }
+        out += tail.asReversed()
+        return out
+    }
+
+    /**
+     * ML Kit's words, accents dropped (Schrödinger → Schrodinger). Its capitals aren't used: on your
+     * validation lines our reader's capitals were right more often (93.5% vs 90.1%; ML Kit lowercases
+     * capitalised words such as "For" at the start of a line).
+     */
+    private fun mlWords(text: String): List<String> {
+        val plain = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        return Regex("[A-Za-z]+(?:['’-][A-Za-z]+)*").findAll(plain).map { it.value }.toList()
+    }
+
+    /** A word as plain text: without $, and with sub/superscripts flattened ($H_{ow}$ → How); null if it isn't a word then. */
+    internal fun flat(tex: String): String? {
+        val t = tex.replace("$", "")
+        if (WORD.matches(t)) return t
+        // written as maths by mistake: only a real word of 3+ letters (x_i stays a variable, even if ML Kit reads "xi")
+        val f = t.replace(Regex("[_^]\\{([A-Za-z]*)\\}"), "$1").replace(Regex("[_^]([A-Za-z])"), "$1")
+        return f.takeIf { WORD.matches(it) && it.count { c -> c.isLetter() } >= 3 && HwSpeller.known(it.trimEnd { c -> !c.isLetter() }) }
+    }
+
     fun readLines(ctx: Context, strokes: List<Stroke>): List<Line> {
         val t0 = SystemClock.elapsedRealtime()
         val m = load(ctx)
@@ -137,18 +212,21 @@ object HwRecognizer {
                     val ts = SystemClock.elapsedRealtime()
                     // spell-correct word by word, so each word keeps its place on the page
                     var prev = "<s>"
-                    readLine(m, part.strokes).map { w ->
+                    val ours = readLine(m, part.strokes).map { w ->
                         val c = HwSpeller.correct(ctx, w.tex, prev); prev = c.substringAfterLast(' ').lowercase(); w.copy(tex = c)
-                    }.also { ws ->
-                        Log.i(TAG, "row $r part x=${part.x0.toInt()}..${part.x1.toInt()} y=${part.y0.toInt()}..${part.y1.toInt()} " +
-                            "strokes=${part.strokes.size} ${SystemClock.elapsedRealtime() - ts}ms: " + ws.joinToString(" ") { "${it.tex}@${it.x0.toInt()}(${"%.2f".format(it.conf)})" })
+                    }
+                    val ml = MlInk.read(part.strokes)
+                    agree(ours, ml).also { ws ->
+                        HwSamples.missed(part.strokes, ws, ml)
+                        HwLog.i(TAG, "row $r part x=${part.x0.toInt()}..${part.x1.toInt()} y=${part.y0.toInt()}..${part.y1.toInt()} " +
+                            "strokes=${part.strokes.size} ${SystemClock.elapsedRealtime() - ts}ms: " + ws.joinToString(" ") { "${it.tex}@${it.x0.toInt()}(${"%.2f".format(it.conf)}${if (it.agreed == true) "✓" else if (it.agreed == false) "✗" else ""})" })
                     }
                 }
             }.map { it.get() }
         } finally { pool.shutdown() }
         val words = rows.indices.map { r -> jobs.indices.filter { jobs[it].first == r }.flatMap { reads[it] } }
         val out = words.map { ws -> ws.joinToString(" ") { it.tex }.trim() }
-        Log.i(TAG, "read ${rows.size} rows in ${SystemClock.elapsedRealtime() - t1}ms (model load ${t1 - t0}ms)")
+        HwLog.i(TAG, "read ${rows.size} rows in ${SystemClock.elapsedRealtime() - t1}ms (model load ${t1 - t0}ms)")
         return rows.mapIndexed { r, row ->
             val all = row.flatMap { it.strokes }; val (xh, base) = metrics(all)
             Line(out[r], row.minOf { it.x0 }, base, xh, baselines(words[r], all, xh, base)).also { Log.i(TAG, "row $r x-height ${"%.1f".format(xh)} baseline ${"%.1f".format(base)}") }
@@ -240,8 +318,8 @@ object HwRecognizer {
         }
         return out
     }
-    private val WORD = Regex("[A-Za-z]+(['’-][A-Za-z]+)*[.,;:!?]?")
-    private val MATH_WORD = Regex("\\$[A-Za-z]{2,}\\$[.,;:!?]?")
+    /** A plain word: letters (apostrophe or hyphen inside), maybe in brackets, punctuation after: "(they", "energy)", "have:". */
+    private val WORD = Regex("\\(?[A-Za-z]+(['’-][A-Za-z]+)*[.,;:!?]?\\)?[.,;:!?]?")
     private val STRUCTURE = setOf("$", "{", "}", " ", "^", "_")
 
     // ------------------------------------------------------------------ features (hw_data / hw_train)

@@ -17,6 +17,7 @@ android {
         versionName = "2.0"
         // ONNX Runtime ships native code for every CPU; the Tab (and current phones) need only arm64.
         ndk { abiFilters += "arm64-v8a" }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -52,5 +53,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.anthropic:anthropic-java:3.3.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0") // on-device handwriting model (assets/hw)
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0") // Google's on-device handwriting recognition (being compared)
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

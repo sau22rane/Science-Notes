@@ -32,11 +32,10 @@ class NoteDropApp : Application() {
         // Syncthing syncs the vault now; drop the old Mac-upload jobs if any are still scheduled.
         androidx.work.WorkManager.getInstance(this).cancelAllWork()
         com.notedrop.app.model.Exporter.catchUp(this)
-        // Handwriting recognition (ML Kit) was removed: delete its downloaded model and caches.
-        Thread {
-            listOf("mlkit_digital_ink_recognition", "mdd_pds_config").forEach { java.io.File(filesDir, it).deleteRecursively() }
-            noBackupFilesDir.listFiles()?.filter { it.name.contains("mlkit", true) || it.name.startsWith("com.google.mlkit") }?.forEach { it.deleteRecursively() }
-        }.start()
+        // ML Kit's handwriting model: a second reader for typing words (downloads once, ~20 MB).
+        com.notedrop.app.latex.HwLog.init(this)
+        com.notedrop.app.latex.HwSamples.init(this)
+        com.notedrop.app.latex.MlInk.prepare()
     }
 }
 

@@ -23,6 +23,9 @@ object HwSpeller {
         data ?: parse(ctx.applicationContext.assets.open("hw/hw_spell.json").use { String(it.readBytes()) }).also { data = it }
     }
 
+    /** Whether [word] is in the dictionary (false before the dictionary is loaded). */
+    fun known(word: String): Boolean = data?.uni?.containsKey(word.lowercase()) == true
+
     /** For tests: load the counts from a JSON string. */
     internal fun loadFrom(json: String) { data = parse(json) }
 

@@ -79,8 +79,8 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         fun onOpenSection(pageIndex: Int, y: Float) {}
         /** The reading position moved: page [pageIndex], under [headline] (on page [headlinePage]; null: none above it). */
         fun onPlaceChanged(pageIndex: Int, headline: TextItem?, headlinePage: Int) {}
-        /** A pen stroke was added to page [pageIndex] (not highlighter, not a scribble-erase). */
-        fun onPenStroke(pageIndex: Int, stroke: Stroke) {}
+        /** A pen stroke was added to page [pageIndex] (not highlighter, not a scribble-erase); pen down/up times (uptime ms). */
+        fun onPenStroke(pageIndex: Int, stroke: Stroke, downAt: Long, upAt: Long) {}
     }
 
     var listener: Listener? = null
@@ -1552,34 +1552,54 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
     }
 
     /**
-     * A line struck through text that replaced handwriting brings the handwriting back (the line itself
-     * isn't kept; one undo step). Returns true if it did.
+     * Pen gestures on text typed in place of handwriting, across most of a word through its letters:
+     * one pass (a strike) brings the handwriting back; going back and forth (two or more turns) deletes it.
+     * One stroke (one undo step). Returns true if it did either.
      */
-    private fun tryStrikeRevert(page: Page): Boolean {
+    private fun tryHandGesture(page: Page): Boolean {
         val n = livePts.size / 3
-        if (n < 2) return false
-        var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
-        for (i in 0 until n) { val x = livePts.data[i * 3]; val y = livePts.data[i * 3 + 1]; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
-        val w = x1 - x0; val h = y1 - y0
-        if (w < 12f || h > w * 0.3f) return false // a roughly level line
-        val cy = (y0 + y1) / 2
+        if (n < 2 || page.texts.none { it.font == "hand" }) return false
+        val d = livePts.data
+        var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE; var ySum = 0f
+        for (i in 0 until n) { val x = d[i * 3]; val y = d[i * 3 + 1]; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); ySum += y }
+        val w = x1 - x0
+        if (w < 10f) return false
+        // turns in x: the pen reverses after travelling at least a third of the width
+        var turns = 0; var dir = 0; var anchor = d[0]; val step = w / 3
+        for (i in 1 until n) {
+            val x = d[i * 3]
+            if (dir >= 0 && x < anchor - step) { if (dir > 0) turns++; dir = -1; anchor = x }
+            else if (dir <= 0 && x > anchor + step) { if (dir < 0) turns++; dir = 1; anchor = x }
+            else if ((dir > 0 && x > anchor) || (dir < 0 && x < anchor)) anchor = x
+        }
+        var len = 0f
+        for (i in 1 until n) len += hypot(d[i * 3] - d[i * 3 - 3], d[i * 3 + 1] - d[i * 3 - 2])
+        val strike = turns == 0 && y1 - y0 <= w * 0.3f && len <= w * 1.3f
+        val scribble = turns >= 2
+        if (!strike && !scribble) return false
+        val cy = ySum / n
         val hits = page.texts.filter { t ->
-            if (t.font != "hand" || t.ink.isNullOrEmpty()) return@filter false
+            if (t.font != "hand") return@filter false
             val l = PageRenderer.textLayout(t)
             if (l.lineCount != 1) return@filter false
-            val tw = l.getLineWidth(0)
-            // through the letters (between the top of the x-height and the baseline), across most of the word
-            val base = t.y + l.getLineBaseline(0)
-            val top = base - t.size * 0.55f
+            val tw = l.getLineWidth(0); val base = t.y + l.getLineBaseline(0)
             val over = min(x1, t.x + tw) - max(x0, t.x)
-            cy in top..base + t.size * 0.1f && h <= t.size * 0.6f && over >= tw * 0.6f
+            over >= tw * 0.6f && cy in (base - t.size * 0.8f)..(base + t.size * 0.25f) &&
+                (if (strike) !t.ink.isNullOrEmpty() && y1 - y0 <= t.size * 0.6f else true)
         }
         if (hits.isEmpty()) return false
         val before = page.content()
         val ids = hits.map { it.id }.toSet()
         page.texts = page.texts.filter { it.id !in ids }
-        page.strokes = page.strokes + hits.flatMap { it.ink!! }
-        commit(page.let { note.pages.indexOf(it) }, before)
+        if (strike) {
+            com.notedrop.app.latex.HwLog.i("Correction", "struck out (back to ink): " + hits.joinToString(" | ") { it.text })
+            hits.forEach { com.notedrop.app.latex.HwSamples.removed(it.text, it.ink, "struck") }
+            page.strokes = page.strokes + hits.flatMap { it.ink!! }
+        } else {
+            com.notedrop.app.latex.HwLog.i("Correction", "scribbled away: " + hits.joinToString(" | ") { it.text })
+            hits.forEach { com.notedrop.app.latex.HwSamples.removed(it.text, it.ink, "scribbled") }
+        }
+        commit(note.pages.indexOf(page), before)
         return true
     }
 
@@ -1589,7 +1609,16 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         val area = ScribbleDetector.scribbleArea(livePts.data, n) ?: return false
         val strokes = page.strokes.filter { ScribbleDetector.covers(area, it.points, it.pointCount) }
         val texts = page.texts.filter { t ->
-            val b = PageRenderer.textBounds(t); ScribbleDetector.covers(area, Box(b.left, b.top, b.right, b.bottom), 0.4f)
+            if (t.font == "hand") {
+                // typed in place of handwriting: judged by its letters, as ink is (the text box is roomier)
+                val l = PageRenderer.textLayout(t)
+                val w = (0 until l.lineCount).maxOfOrNull { l.getLineWidth(it) } ?: 0f
+                val base = t.y + l.getLineBaseline(0)
+                val bottom = t.y + l.getLineBaseline(l.lineCount - 1) + t.size * 0.2f
+                ScribbleDetector.covers(area, Box(t.x, base - t.size * 0.7f, t.x + w, bottom), 0.4f)
+            } else {
+                val b = PageRenderer.textBounds(t); ScribbleDetector.covers(area, Box(b.left, b.top, b.right, b.bottom), 0.4f)
+            }
         }
         val images = page.images.filter { ScribbleDetector.covers(area, Box(it.x, it.y, it.x + it.w, it.y + it.h), 0.6f) }
         val stickies = page.stickies.filter { ScribbleDetector.covers(area, Box(it.x, it.y, it.x + it.w, it.y + it.h), 0.4f) }
@@ -1598,6 +1627,8 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         if (strokes.isEmpty() && texts.isEmpty() && images.isEmpty() && stickies.isEmpty() && tables.isEmpty() && figures.isEmpty()) return false
         val before = page.content()
         val sIds = strokes.map { it.id }.toSet(); val tIds = texts.map { it.id }.toSet(); val iIds = images.map { it.id }.toSet()
+        texts.filter { it.font == "hand" }.takeIf { it.isNotEmpty() }?.let { h -> com.notedrop.app.latex.HwLog.i("Correction", "scribbled away: " + h.joinToString(" | ") { it.text })
+            h.forEach { com.notedrop.app.latex.HwSamples.removed(it.text, it.ink, "scribbled") } }
         page.strokes = page.strokes.filter { it.id !in sIds }
         page.texts = page.texts.filter { it.id !in tIds }
         page.images = page.images.filter { it.id !in iIds }
@@ -1731,7 +1762,7 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         tapDotEdit = null
         when (activeTool) {
             Tool.PEN, Tool.HIGHLIGHTER -> if (livePts.size >= 3 &&
-                !(activeTool == Tool.PEN && !snapped && (tryStrikeRevert(page) || tryScribbleErase(page)))) {
+                !(activeTool == Tool.PEN && !snapped && (tryHandGesture(page) || tryScribbleErase(page)))) {
                 val before = page.content()
                 val ink = if (activeTool == Tool.PEN) penInk else Ink.HIGHLIGHTER
                 val stroke = Stroke(
@@ -1746,7 +1777,7 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
                 commit(livePage, before)
                 if (firstDot) tapDotEdit = undoStack.lastOrNull()
                 paintStroke(page, stroke, oldVersion) // no page re-render for a new stroke
-                if (ink != Ink.HIGHLIGHTER) listener?.onPenStroke(livePage, stroke)
+                if (ink != Ink.HIGHLIGHTER) listener?.onPenStroke(livePage, stroke, drawDownAt, android.os.SystemClock.uptimeMillis())
             }
             Tool.ERASER -> eraseBefore?.let { b -> if (b != page.content()) commit(livePage, b) }
             Tool.LASSO -> endLasso()
@@ -1806,6 +1837,8 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
             // the character under the eraser: the one whose box holds x
             val i = (if (off > 0 && l.getPrimaryHorizontal(off) > x - t.x) off - 1 else off).coerceIn(0, t.text.length - 1)
             val left = t.text.substring(0, i).trimEnd(); val right = t.text.substring(i + 1)
+            com.notedrop.app.latex.HwLog.i("Correction", "erased '${t.text[i]}' from: ${t.text}")
+            com.notedrop.app.latex.HwSamples.removed(t.text, t.ink, "erased")
             val rightTrim = right.trimStart()
             val rx = t.x + l.getPrimaryHorizontal(i + 1 + right.length - rightTrim.length)
             // the stored handwriting goes with the piece it sits under
@@ -2223,6 +2256,26 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         val byId = page.strokes.associateBy { it.id }
         page.strokes = page.strokes.filter { it.id !in consumed }
         page.texts = page.texts + placed.map { TextItem(newId(), it.x, it.y, it.width, it.text, it.size, color, false, null, font = it.font,
+            ink = it.inkIds.mapNotNull { id -> byId[id] }.ifEmpty { null }) }
+        consumed.forEach { boundsCache.remove(it) }
+        commit(pageIndex, before)
+        return true
+    }
+
+    /**
+     * Writing as you go: the typed word [textId] on page [pageIndex] was continued: it and the new strokes
+     * [consumed] are replaced by [placed] (whose ink may include the word's own, stored ink). One undo step.
+     * Does nothing if any of them is gone already.
+     */
+    fun retype(pageIndex: Int, textId: Long, consumed: Set<Long>, placed: List<Placed>): Boolean {
+        val page = note.pages.getOrNull(pageIndex) ?: return false
+        if (selection?.pageIndex == pageIndex || livePage == pageIndex) return false
+        val t = page.texts.firstOrNull { it.id == textId } ?: return false
+        if (!page.strokes.map { it.id }.toSet().containsAll(consumed)) return false
+        val before = page.content()
+        val byId = page.strokes.filter { it.id in consumed }.associateBy { it.id } + (t.ink ?: emptyList()).associateBy { it.id }
+        page.strokes = page.strokes.filter { it.id !in consumed }
+        page.texts = page.texts.filter { it.id != textId } + placed.map { TextItem(newId(), it.x, it.y, it.width, it.text, it.size, t.color, false, null, font = it.font,
             ink = it.inkIds.mapNotNull { id -> byId[id] }.ifEmpty { null }) }
         consumed.forEach { boundsCache.remove(it) }
         commit(pageIndex, before)
