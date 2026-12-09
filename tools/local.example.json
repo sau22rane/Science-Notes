@@ -1,0 +1,22 @@
+{
+ "vault": "~/Vault",
+ "notes": [
+  {
+   "id": "00000000-0000-0000-0000-000000000001",
+   "short": "qm",
+   "title": "Quantum mechanics"
+  },
+  {
+   "id": "00000000-0000-0000-0000-000000000002",
+   "short": "ex",
+   "title": "Exercises",
+   "pages": [
+    0
+   ]
+  }
+ ],
+ "samsung": {
+  "QM lectures": "qml",
+  "QM sheets": "qms"
+ }
+}

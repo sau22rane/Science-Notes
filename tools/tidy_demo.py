@@ -24,7 +24,8 @@ import hw_train as T
 import hw_decode as HD
 
 GLYPHS = os.path.join(D.ROOT, 'glyphs')
-SAMSUNG = {'griff', 'qc', 'qcas', 'qcex', 'qcsh', 'qisas', 'qiscomp', 'qisphy', 'qissh'}
+import local_config as LC
+SAMSUNG = set(LC.SAMSUNG.values())  # the Samsung Notes sets, from tools/local.json
 NEUTRAL = {' ', '$', '{', '}'}  # structure tokens: no ink of their own
 PLAIN_GROUPS = {'\\ket', '\\bra', '\\text', '\\mathrm'}  # letters inside these may be re-drawn
 

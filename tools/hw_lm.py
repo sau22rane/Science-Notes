@@ -19,7 +19,8 @@ import hw_data as D
 import hw_train as T
 from hw_model import TokenLM, n_params
 
-NOTES = os.path.expanduser('~/Vault')
+import local_config as LC
+NOTES = LC.VAULT  # the vault, from tools/local.json
 OUT = os.path.join(T.MODELS, 'lm')
 SKIP_DIRS = ('.venv', '.claude', '.scinotes', '.stfolder', '.stversions', '.obsidian', 'Handwritten', 'figs', '.git')
 MAX_TOK = 160

@@ -19,11 +19,8 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'training-data')
 RAW, WORK, OUT = (os.path.join(ROOT, d) for d in ('raw', 'work', 'lines'))
 
-NOTES = [  # (note id, short name, title, pages to use or None for all)
-    ('00000000-0000-0000-0000-000000000001', 'qm', 'QM', None),
-    ('00000000-0000-0000-0000-000000000002', 'ent', 'exercise — notes', None),
-    ('00000000-0000-0000-0000-000000000003', 'u27', 'Untitled', [0]),
-]
+import local_config as LC
+NOTES = LC.NOTES  # (note id, short name, title, pages to use or None for all), from tools/local.json
 TRANSCRIBER = 'claude-opus-5-5 (line transcription from ink)'
 
 

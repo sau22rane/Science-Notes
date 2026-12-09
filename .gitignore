@@ -38,3 +38,5 @@ index.json
 *.jks
 # Evaluation lines cut from my notes (ink + text)
 android-app/app/src/androidTest/assets/
+# Per-machine settings for the training tools (your notebooks and folders)
+tools/local.json

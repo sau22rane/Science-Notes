@@ -23,10 +23,8 @@ RAW = os.path.join(ROOT, 'raw', 'samsung')
 WORK = os.path.join(ROOT, 'work-samsung')
 OUT = os.path.join(ROOT, 'lines-samsung')
 SCALE = 1000 / 1600
-SHORT = {  # notebook folder prefix -> short key
-    'QC_': 'qc', 'QC Exercises': 'qcex', 'QC Sheet': 'qcsh', 'QC assignment': 'qcas',
-    'QIS sheet': 'qissh', 'QIS phy': 'qisphy', 'QIS assignment': 'qisas', 'Griffith': 'griff', 'QIS Comp': 'qiscomp',
-}
+import local_config as LC
+SHORT = LC.SAMSUNG  # notebook folder prefix -> short key, from tools/local.json
 
 
 def short_of(folder):
