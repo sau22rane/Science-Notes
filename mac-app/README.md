@@ -1,6 +1,6 @@
 # SciNotes for Mac
 
-Read a PDF from your vault (Vault) on the Mac while its notes open on the tablet in SciNotes.
+Read a PDF from your Obsidian vault on the Mac while its notes open on the tablet in SciNotes.
 
 - **Tabs:** each book opens in its own tab (⌘O can pick several; ⌘T opens another, ⇧⌘W closes one, ⌃Tab / ⌃⇧Tab switch). Switching tabs doesn't change the notes on the tablet: click the **tablet icon** on a tab, **Open notes on tablet** in the toolbar, or ⇧⌘O to open that book's notes there. The icon is blue on the tab whose notes are on the tablet and orange while waiting for the tablet. The first book you open links by itself, and the linked book links again when you reopen the app. On other tabs the tablet's ink isn't shown, and highlights you make there wait on the Mac until that book is linked. Your tabs come back when you reopen the app.
 - **Open** (⌘O) a PDF anywhere in the vault: a book, lecture slides, a paper. The tablet opens its notes in laptop mode (with the small floating page). The first time, the tablet adds it as a book from its own synced copy of the vault, so nothing is copied between the devices.
