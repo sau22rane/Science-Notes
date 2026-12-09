@@ -4,6 +4,8 @@
 
 A handwriting notes app for science for the Samsung tablet (S Pen) that keeps a PDF of every note in your Obsidian vault, which Syncthing keeps the same on your Mac.
 
+**Feature tour:** an interactive walk through the app, in [`docs/index.html`](docs/index.html). GitHub Pages serves it from the `docs/` folder (Settings → Pages → Deploy from a branch → `main`, `/docs`) at `https://<user>.github.io/<repo>/`.
+
 ```
 SciNotes ──▶ Tab: Documents/Vault/<course>/Handwritten/<title>.pdf ◀──Syncthing──▶ Mac: ~/Vault/…
 ```
