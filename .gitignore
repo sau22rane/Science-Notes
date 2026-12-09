@@ -12,3 +12,27 @@ local.properties
 # Handwriting training pairs (staging)
 training-data/
 __pycache__/
+
+# Personal data and models: never in git (code only)
+# Handwriting models and the word counts built from your notes (rebuild with tools/hw_export.py)
+android-app/app/src/main/assets/hw/
+models/
+*.onnx
+*.pt
+*.ckpt
+*.safetensors
+*.npz
+# Notes, samples, backups and vault files
+hwsamples/
+Backups/
+*.tar
+*.tar.gz
+note.json
+index.json
+.scinotes/
+.stversions/
+# Keys and secrets
+*.key
+.env
+*.keystore
+*.jks
