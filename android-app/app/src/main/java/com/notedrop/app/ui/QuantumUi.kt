@@ -483,7 +483,7 @@ fun LinkDialog(current: Note, existing: FigureItem?, color: Int, onDismiss: () -
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (existing == null) "Link to…" else "Edit link", Modifier.weight(1f))
                 SingleChoiceSegmentedButtonRow {
-                    SegmentedButton(!toObsidian, { toObsidian = false; if (!labelEdited) label = "" }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("SciNotes page") }
+                    SegmentedButton(!toObsidian, { toObsidian = false; if (!labelEdited) label = "" }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Science Notes page") }
                     SegmentedButton(toObsidian, { toObsidian = true; if (!labelEdited) label = vaultPath?.substringAfterLast('/')?.removeSuffix(".md") ?: "" }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Obsidian note") }
                 }
             }

@@ -7,7 +7,7 @@ import java.io.Closeable
 
 /**
  * A book shown somewhere else while its notes stay on the tablet: in a laptop's browser
- * ([BookShare]) or in the SciNotes Mac app ([MacSession]). The notes screen treats both alike.
+ * ([BookShare]) or in the Science Notes Mac app ([MacSession]). The notes screen treats both alike.
  */
 interface BookRemote : Closeable {
     interface Listener {

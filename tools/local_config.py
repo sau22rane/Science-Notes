@@ -1,6 +1,6 @@
 """Private, per-machine settings for these tools, read from tools/local.json (kept out of git).
 
-local.example.json shows the shape: the vault folder, the SciNotes notebooks to cut lines from, and the
+local.example.json shows the shape: the vault folder, the Science Notes notebooks to cut lines from, and the
 Samsung Notes folders to read. SCINOTES_VAULT in the environment overrides the vault.
 """
 import json, os

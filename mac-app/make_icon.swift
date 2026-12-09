@@ -1,5 +1,5 @@
 import AppKit
-// Draws the SciNotes icon (green terminal, ruled page, atom, pen) at 1024 px.
+// Draws the Science Notes icon (green terminal, ruled page, atom, pen) at 1024 px.
 let S: CGFloat = 1024
 let img = NSImage(size: NSSize(width: S, height: S))
 img.lockFocus()

@@ -99,7 +99,7 @@ object MacProtocol {
 }
 
 /**
- * The link to the SciNotes Mac app. While SciNotes is open (and for a minute after), it listens on
+ * The link to the Science Notes Mac app. While Science Notes is open (and for a minute after), it listens on
  * the Wi‑Fi and announces itself ("_scinotes._tcp"), so the Mac finds it without an address.
  * The Mac proves it shares the vault by answering a challenge with the key in .scinotes/link.key.
  * When the Mac opens a PDF from the vault, its notes open here (the book is added first if it's
@@ -136,13 +136,13 @@ object MacLink {
     /** The largest picture the Mac may send, as base64 in one line. */
     const val MAX_SHOT_CHARS = 24_000_000
 
-    /** SciNotes came to the screen. */
+    /** Science Notes came to the screen. */
     fun onForeground(ctx: Context) {
         main.removeCallbacks(stopTask)
         if (server == null) start(ctx.applicationContext)
     }
 
-    /** SciNotes left the screen: stop listening after a minute (a quick switch keeps the link). */
+    /** Science Notes left the screen: stop listening after a minute (a quick switch keeps the link). */
     fun onBackground() { main.removeCallbacks(stopTask); main.postDelayed(stopTask, 60_000) }
 
     @Synchronized private fun start(ctx: Context) {
@@ -173,7 +173,7 @@ object MacLink {
 
     private fun advertise(ctx: Context, port: Int) {
         val mgr = ctx.getSystemService(NsdManager::class.java) ?: return
-        val info = NsdServiceInfo().apply { serviceName = "SciNotes on ${Build.MODEL}"; serviceType = TYPE; this.port = port }
+        val info = NsdServiceInfo().apply { serviceName = "Science Notes on ${Build.MODEL}"; serviceType = TYPE; this.port = port }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) {}
             override fun onRegistrationFailed(i: NsdServiceInfo, e: Int) {}

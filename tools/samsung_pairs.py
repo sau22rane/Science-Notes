@@ -12,7 +12,7 @@ segmentation, rendering and review page. Separate folders so the QM set is never
   build         labels.txt -> lines-samsung/ + review-samsung.html
   zoom KEY [a b] one line big -> work-samsung/zoom.png
 
-Coordinates are scaled to SciNotes page units (Samsung pages are 1600 wide, SciNotes ~1000) so the
+Coordinates are scaled to Science Notes page units (Samsung pages are 1600 wide, Science Notes ~1000) so the
 same thresholds apply. Keys are "<notebook short>:<page>:<n>".
 """
 import glob, hashlib, json, math, os, random, sys

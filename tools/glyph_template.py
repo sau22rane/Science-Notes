@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Handwriting glyph template: a PDF you open as a book in SciNotes and write each character on,
+"""Handwriting glyph template: a PDF you open as a book in Science Notes and write each character on,
 plus the layout needed to cut your strokes back into per-character glyphs.
 
   python tools/glyph_template.py     -> training-data/glyphs/template.pdf, template-layout.json
 
 Each row holds two characters; each character has a printed sample and 3 boxes with a baseline
 (solid) and x-height line (dashed). Write one copy per box, sitting on the baseline.
-Layout coordinates are fractions of the page width/height, so they map onto SciNotes book pages
+Layout coordinates are fractions of the page width/height, so they map onto Science Notes book pages
 (width 1000 units, height = 1000 * page aspect) or any other app that scales the page to width.
 """
 import json, os
@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib import font_manager as fm
 
-OUT = os.path.expanduser('~/SciNotes/training-data/glyphs')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'training-data', 'glyphs')
 FONT = fm.FontProperties(fname='/System/Library/Fonts/Supplemental/STIXGeneral.otf')
 
 # (shown, LaTeX token it renders) — letters/digits are their own token.

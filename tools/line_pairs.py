@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Line-level handwriting -> LaTeX training pairs from SciNotes note.json files.
+"""Line-level handwriting -> LaTeX training pairs from Science Notes note.json files.
 
 Stages (all output under training-data/, which is gitignored):
   segment   split each page's ink into line segments -> work/segments.json + page overviews

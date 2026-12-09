@@ -13,7 +13,7 @@ struct InkStroke {
     let points: [CGPoint]
 }
 
-/// The link to SciNotes on the tablet: found on the Wi‑Fi by Bonjour, proven with the vault's key,
+/// The link to Science Notes on the tablet: found on the Wi‑Fi by Bonjour, proven with the vault's key,
 /// then one line of JSON per message each way.
 final class TabletLink: ObservableObject {
     enum Status: Equatable {
@@ -107,7 +107,7 @@ final class TabletLink: ObservableObject {
         if status != .noKey { status = .searching }
         if linkedPath != nil { lostAt = Date() }
         linkedPath = nil
-        // Try the tablet again (it may come back when SciNotes is opened there), less often the longer it's away.
+        // Try the tablet again (it may come back when Science Notes is opened there), less often the longer it's away.
         let wait = backoff
         failures += 1
         later(wait) { [weak self] in
@@ -146,7 +146,7 @@ final class TabletLink: ObservableObject {
             guard let nonce = m["nonce"] as? String else { return }
             guard let key = Vault.key() else {
                 status = .noKey
-                message = "Waiting for the link key: open SciNotes on the tablet (with the vault chosen in its settings) and let Syncthing sync."
+                message = "Waiting for the link key: open Science Notes on the tablet (with the vault chosen in its settings) and let Syncthing sync."
                 conn?.cancel(); conn = nil
                 later(10) { [weak self] in self?.status = .searching; self?.drop() }
                 return
@@ -270,14 +270,14 @@ final class TabletLink: ObservableObject {
     /// A picture boxed on the screen goes onto the page open on the tablet (any note, linked to a book or not).
     func sendShot(_ png: Data, done: @escaping (Bool, String) -> Void) {
         guard ready else {
-            done(false, "The tablet isn't connected. Open SciNotes on the tablet (same Wi‑Fi), then send it again.")
+            done(false, "The tablet isn't connected. Open Science Notes on the tablet (same Wi‑Fi), then send it again.")
             return
         }
         let id = UUID().uuidString
         shotWaiting[id] = done
         send(["t": "shot", "id": id, "png": png.base64EncodedString()])
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
-            self?.shotWaiting.removeValue(forKey: id)?(false, "The tablet didn't answer. Is SciNotes open there?")
+            self?.shotWaiting.removeValue(forKey: id)?(false, "The tablet didn't answer. Is Science Notes open there?")
         }
     }
 

@@ -34,7 +34,7 @@ final class ScreenGrab {
         guard panel == nil else { return }
         if !CGPreflightScreenCaptureAccess() {
             CGRequestScreenCaptureAccess()
-            show("Allow SciNotes in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.", ok: false, near: nil, for: 6)
+            show("Allow Science Notes in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.", ok: false, near: nil, for: 6)
             return
         }
         let mouse = NSEvent.mouseLocation

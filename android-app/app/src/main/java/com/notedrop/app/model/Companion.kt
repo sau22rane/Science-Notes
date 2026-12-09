@@ -45,9 +45,9 @@ object Companion {
         allTags.forEach { appendLine("  - $it") }
         appendLine("---")
         appendLine()
-        appendLine("> [!note] Handwritten in SciNotes")
-        appendLine("> [[$pdfRel|Open the PDF]] · [Edit in SciNotes](${editLink(note.id)})")
-        appendLine("> SciNotes rewrites this note when the notebook is saved: write your own notes elsewhere and link here.")
+        appendLine("> [!note] Handwritten in Science Notes")
+        appendLine("> [[$pdfRel|Open the PDF]] · [Edit in Science Notes](${editLink(note.id)})")
+        appendLine("> Science Notes rewrites this note when the notebook is saved: write your own notes elsewhere and link here.")
         appendLine()
 
         // Pages, under their chapters and subtopics.
@@ -112,7 +112,7 @@ object Companion {
         }
 
         val cards = note.cards.size
-        if (cards > 0) { appendLine(); appendLine("*$cards flashcard${if (cards == 1) "" else "s"} in this notebook — review them in SciNotes.*") }
+        if (cards > 0) { appendLine(); appendLine("*$cards flashcard${if (cards == 1) "" else "s"} in this notebook — review them in Science Notes.*") }
     }
 
     private fun linkText(l: LinkSpec, note: Note, pdfRel: String, exportPathOf: (String) -> String?): String? {

@@ -270,7 +270,7 @@ class BookShare(ctx: Context, override val book: Book, val token: String, overri
 /** The laptop's page viewer: plain HTML and script, no downloads. */
 private val VIEWER_HTML = """
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SciNotes book</title>
+<title>Science Notes book</title>
 <style>
 :root{--desk:#202124;--bar:#2b2c30;--fg:#e8eaed;--muted:#9aa0a6;--accent:#39ff14}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--desk);color:var(--fg);font:14px system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
@@ -337,7 +337,7 @@ function apply(j){if(info&&j.id!==info.id){location.reload();return} // another 
   const first=!info;info=j;if(first){${'$'}('title').textContent=j.title;document.title=j.title;page=j.page;seq=j.gotoSeq;sent=page;shownVers=''}
   if(j.gotoSeq!==seq){seq=j.gotoSeq;if(j.goto>=0){page=j.goto;sent=page;shownVers=''}}render()}
 async function poll(){let r=0,fails=0;for(;;){try{const res=await fetch(base+(info?'wait?r='+r:'info'),{cache:'no-store'});if(!res.ok)throw 0;const j=await res.json();r=j.rev;fails=0;msg('');apply(j)}
-  catch(e){fails++;msg('Can’t reach the tablet. Is SciNotes still sharing the book on the same Wi‑Fi? Retrying…');await new Promise(z=>setTimeout(z,Math.min(30000,2000*fails)))}}}
+  catch(e){fails++;msg('Can’t reach the tablet. Is Science Notes still sharing the book on the same Wi‑Fi? Retrying…');await new Promise(z=>setTimeout(z,Math.min(30000,2000*fails)))}}}
 ${'$'}('prev').onclick=()=>step(-1);${'$'}('next').onclick=()=>step(1);
 ${'$'}('two').onclick=()=>{two=!two;localStorage.two=two?'1':'0';shownVers='';render()};
 ${'$'}('drk').onclick=()=>{dark=!dark;localStorage.dark=dark?'1':'0';shownVers='';render()};

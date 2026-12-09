@@ -23,7 +23,7 @@ final class LocalHighlights: ObservableObject {
     @Published private(set) var version = 0
     private var data: [String: [String: [LocalStroke]]] = [:] // book → page → strokes
     private let file: URL = {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "SciNotes", isDirectory: true)
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "Science Notes", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d.appendingPathComponent("highlights.json")
     }()

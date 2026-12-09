@@ -119,7 +119,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onReview: ()
                         leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.fillMaxWidth(0.7f).height(52.dp),
                     ) else Column {
-                        Text("SciNotes", style = MaterialTheme.typography.headlineSmall)
+                        Text("Science Notes", style = MaterialTheme.typography.headlineSmall)
                         Text(if (folder == ALL) "All notes" else folder, style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -253,7 +253,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onReview: ()
                 icon = { Icon(Icons.Outlined.MenuBook, null) },
                 title = { Text(if (sure) "Remove this book?" else "Book") },
                 text = {
-                    if (sure) Text("The PDF is removed from SciNotes. Your notes notebook stays, with its labels pointing to a missing book.")
+                    if (sure) Text("The PDF is removed from Science Notes. Your notes notebook stays, with its labels pointing to a missing book.")
                     else Column {
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(8.dp))

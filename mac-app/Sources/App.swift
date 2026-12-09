@@ -41,7 +41,7 @@ final class AppModel: ObservableObject {
 
     func toggleFullScreen() { (NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible })?.toggleFullScreen(nil) }
 
-    var title: String { url?.deletingPathExtension().lastPathComponent ?? "SciNotes" }
+    var title: String { url?.deletingPathExtension().lastPathComponent ?? "Science Notes" }
 
     init() {
         reader.onPage = { [weak self] p in
@@ -315,12 +315,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct SciNotesApp: App {
+struct ScienceNotesApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        Window("SciNotes", id: "main") {
+        Window("Science Notes", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(model.link)
@@ -501,8 +501,8 @@ struct StatusPill: View {
 
     private func describe() -> (Color, String, String) {
         switch link.status {
-        case .searching: return (.orange, "Looking for the tablet", "Open SciNotes on the tablet, on the same Wi‑Fi.")
-        case .noKey: return (.orange, "Waiting for the link key", "SciNotes on the tablet writes .scinotes/link.key into the vault; Syncthing brings it here.")
+        case .searching: return (.orange, "Looking for the tablet", "Open Science Notes on the tablet, on the same Wi‑Fi.")
+        case .noKey: return (.orange, "Waiting for the link key", "Science Notes on the tablet writes .scinotes/link.key into the vault; Syncthing brings it here.")
         case .connecting: return (.yellow, "Connecting…", "")
         case .connected(let d):
             if model.document == nil { return (.green, d, "Open a PDF from the vault to read it here with its notes on the tablet.") }
@@ -524,7 +524,7 @@ struct StartView: View {
     var body: some View {
         VStack(spacing: 18) {
             Image(systemName: "atom").font(.system(size: 52)).foregroundStyle(Color(red: 0.22, green: 1, blue: 0.08))
-            Text("SciNotes").font(.largeTitle.bold())
+            Text("Science Notes").font(.largeTitle.bold())
             Text("Read a PDF here; write its notes on the tablet.").foregroundStyle(.secondary)
             Button("Open a PDF from \(Vault.root.lastPathComponent)…") { model.choose() }.controlSize(.large).keyboardShortcut(.defaultAction)
             if !model.recents.isEmpty {

@@ -44,7 +44,7 @@ object Arxiv {
     private fun get(url: String, timeout: Int = 20000): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = timeout; readTimeout = timeout * 3
-            setRequestProperty("User-Agent", "SciNotes/1.0 (Android notes app)")
+            setRequestProperty("User-Agent", "ScienceNotes/1.0 (Android notes app)")
             instanceFollowRedirects = true
         }
 

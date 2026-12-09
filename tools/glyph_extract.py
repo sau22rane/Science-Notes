@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut a filled-in glyph template (SciNotes book ink) into per-character glyphs.
+"""Cut a filled-in glyph template (Science Notes book ink) into per-character glyphs.
 
   python tools/glyph_extract.py <ink.json> [--book-page-offset N]
       -> training-data/glyphs/glyphs.json, glyphs-preview.png
@@ -16,7 +16,7 @@ ink's own left edge moved to x = 0 and its width kept as 'advance'.
 import argparse, json, os
 import numpy as np
 
-ROOT = os.path.expanduser('~/SciNotes/training-data/glyphs')
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'training-data', 'glyphs')
 
 
 def main():

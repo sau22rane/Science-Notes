@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         deepLink.value = "note:$id" + (page?.let { "#$it" } ?: "")
     }
 
-    // The Mac app can reach the tablet while SciNotes is on screen (and a minute after).
+    // The Mac app can reach the tablet while Science Notes is on screen (and a minute after).
     override fun onStart() { super.onStart(); com.notedrop.app.sync.MacLink.onForeground(this) }
     override fun onStop() { super.onStop(); com.notedrop.app.sync.MacLink.onBackground() }
 

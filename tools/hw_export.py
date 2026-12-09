@@ -24,7 +24,7 @@ import hw_data as D
 import hw_train as T
 from hw_model import Stroke2Latex, sinusoid
 
-DEFAULT_OUT = os.path.expanduser('~/SciNotes/android-app/app/src/main/assets/hw')
+DEFAULT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'android-app', 'app', 'src', 'main', 'assets', 'hw')
 
 
 def mha(attn, q_in, kv_in, mask=None):
@@ -154,7 +154,7 @@ def cmd_export(a):
     if os.path.exists(old): os.remove(old)
     json.dump({'tokens': vocab, 'step': T.STEP, 'clip': 8.0, 'blank': 0, 'bos': vocab.index('<bos>'), 'eos': vocab.index('<eos>'),
                'unk': vocab.index('<unk>'), 'w': 0.4, 'beta': 0.5, 'beam': 3, 'cand': 8, 'layers': NL, 'heads': H, 'dh': dh,
-               'source': os.path.relpath(a.ckpt, os.path.expanduser('~/SciNotes'))},
+               'source': os.path.relpath(a.ckpt, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))},
               open(os.path.join(a.out, 'hw_vocab.json'), 'w'), ensure_ascii=False)
     for f in ('hw_encoder.onnx', 'hw_step.onnx'):
         print(f, '%.1f MB' % (os.path.getsize(os.path.join(a.out, f)) / 1e6))

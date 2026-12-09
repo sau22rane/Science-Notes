@@ -13,7 +13,7 @@ across splits. Once manifest.json exists, `split` refuses to change it unless --
 import glob, json, math, os, random, re, sys
 import numpy as np
 
-ROOT = os.path.expanduser('~/SciNotes/training-data')
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'training-data')
 LINES = os.path.join(ROOT, 'lines')
 OUT = os.path.join(ROOT, 'dataset')
 SEED = 20261206

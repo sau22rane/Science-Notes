@@ -1,6 +1,6 @@
 # Notes for AI coding agents
 
-You are probably here because someone wants their own copy of SciNotes: a handwriting notes app for an
+You are probably here because someone wants their own copy of Science Notes: a handwriting notes app for an
 S Pen tablet, a companion Mac app, and the tools that train its on-device handwriting model. This file
 says how the pieces fit, how to make it theirs, and the rules that keep their notes safe. The person's
 own words come first; where they say nothing, follow this.
@@ -13,7 +13,7 @@ tool, not a library, so expect to change it rather than configure it.
 | Folder | What it is | Language |
 |---|---|---|
 | `android-app/` | The tablet app (package `com.notedrop.app`, minSdk 26, targetSdk 35) | Kotlin, Jetpack Compose, custom `View` for the canvas |
-| `mac-app/` | SciNotes for Mac: reads a vault PDF while its notes open on the tablet | Swift (AppKit, PDFKit), built with `swiftc`, no Xcode project |
+| `mac-app/` | Science Notes for Mac: reads a vault PDF while its notes open on the tablet | Swift (AppKit, PDFKit), built with `swiftc`, no Xcode project |
 | `tools/` | Training and export of the handwriting model, cutting training lines from notes | Python (PyTorch) |
 | `docs/` | The feature tour, served by GitHub Pages | One HTML file |
 | `mac-receiver/` | The old upload server, no longer used | Python |
@@ -46,7 +46,7 @@ Unit tests are in `app/src/test` and run on the JVM; add one for any logic you c
 
 Mac (macOS 15+, Command Line Tools only):
 
-    cd mac-app && ./build.sh        # makes build/SciNotes.app
+    cd mac-app && ./build.sh        # makes build/Science Notes.app
 
 The Mac app has test hooks driven by environment variables (`SCINOTES_HOST`, `SCINOTES_SNAPSHOT`,
 `SCINOTES_TEST_*`, listed in `mac-app/README.md`), so most of it can be checked without a tablet. Test with a
@@ -64,12 +64,12 @@ copy under another bundle id so you don't touch the person's real app settings.
    - make the app run without it (guard the loads in `HwRecognizer` and `HwSpeller`, and rely on ML Kit alone).
    The tools expect a Python env with PyTorch; the scripts' docstrings give the exact commands.
 2. **Their notebooks and folders go in `tools/local.json`** (ignored). Copy `tools/local.example.json`
-   and fill in their vault path, the SciNotes notebooks to cut lines from, and any Samsung Notes folders.
+   and fill in their vault path, the Science Notes notebooks to cut lines from, and any Samsung Notes folders.
    `tools/local_config.py` reads it; never write these names into the code.
 3. **The vault.** The tablet asks for the Obsidian vault folder once (Settings → Sync with Mac). Syncthing,
    set up by the person, keeps it the same on the Mac. The Mac app finds it by `.scinotes/link.key`, which
-   the tablet writes, or they pick it with SciNotes → Choose Vault…. Folder names inside the vault are
-   their courses; notes in a matching SciNotes folder go to `<course>/Handwritten/`.
+   the tablet writes, or they pick it with Science Notes → Choose Vault…. Folder names inside the vault are
+   their courses; notes in a matching Science Notes folder go to `<course>/Handwritten/`.
 4. **Claude for LaTeX and tags** uses the person's own Anthropic API key, typed into Settings on the tablet.
    Never put a key in the code, a file in the repo, or a test.
 5. **Identity.** If they publish their own fork, change `applicationId` (and the Mac bundle id in
@@ -85,7 +85,7 @@ copy under another bundle id so you don't touch the person's real app settings.
   Before `adb install -r`, copy `files/notes`, `files/index.json` and `files/books` off the device
   (`adb exec-out run-as com.notedrop.app tar cf - …`), and check the important notebooks are unchanged after.
 - **Don't install while they're writing.** Check what's in front (`adb shell dumpsys window | grep mFocusedApp`);
-  if it's SciNotes, ask them to leave it first. Look at the screen before sending any input to the device.
+  if it's Science Notes, ask them to leave it first. Look at the screen before sending any input to the device.
 - **Leave their settings as you found them** after a test (pen width, dark pages, reading mode and so on).
 - **Only code goes in git.** No notes, PDFs, training data, models, logs, backups, keys or `local.json`;
   `.gitignore` covers these. Don't write personal names, note ids, folder or course names, home paths or

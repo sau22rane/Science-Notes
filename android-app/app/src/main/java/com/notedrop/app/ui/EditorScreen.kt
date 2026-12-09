@@ -302,7 +302,7 @@ fun EditorScreen(
     var bookPaged by remember { mutableStateOf(prefs.bookPaged) }
     // The book is opened (its PDF and renderer) the first time it is shown, not with every notebook.
     // The book on a laptop: shown in its browser over Wi‑Fi, the notes full-size here.
-    // (or in the SciNotes Mac app: the same, with the Mac's own PDF viewer)
+    // (or in the Science Notes Mac app: the same, with the Mac's own PDF viewer)
     var share by remember { mutableStateOf<com.notedrop.app.sync.BookRemote?>(null) }
     var shareDialog by remember { mutableStateOf(false) }
     /** Book on a laptop: the current page opened large here to write on (tap outside to close). */
@@ -1853,7 +1853,7 @@ private fun LaptopDialog(share: com.notedrop.app.sync.BookRemote, onShowHere: ()
             if (share.url == null) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (connected) "● Connected to ${share.where}" else "○ The Mac isn't connected",
                     color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("The book is open in the SciNotes Mac app. What you write here is pinned to the page open there, " +
+                Text("The book is open in the Science Notes Mac app. What you write here is pinned to the page open there, " +
                     "and tapping a book label on your notes turns the Mac to that page.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
