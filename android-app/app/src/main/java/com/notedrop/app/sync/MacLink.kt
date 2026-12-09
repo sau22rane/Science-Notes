@@ -126,6 +126,16 @@ object MacLink {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * The open note, ready to take a picture cut out of the Mac's screen ("Send to Notes" after the
+     * Mac's screen lasso). Set by the editor while it's on screen; it gets the image bytes (PNG)
+     * on the main thread and returns false if it couldn't place them.
+     */
+    @Volatile var shotReceiver: ((ByteArray) -> Boolean)? = null
+
+    /** The largest picture the Mac may send, as base64 in one line. */
+    const val MAX_SHOT_CHARS = 24_000_000
+
     /** SciNotes came to the screen. */
     fun onForeground(ctx: Context) {
         main.removeCallbacks(stopTask)
@@ -218,7 +228,7 @@ object MacLink {
                 send(buildJsonObject { put("t", "hello"); put("nonce", nonce); put("device", Build.MODEL); put("v", 1) })
                 while (alive) {
                     val line = input.readLine() ?: break
-                    if (line.length > 1_000_000) break
+                    if (line.length > MAX_SHOT_CHARS) break
                     val m = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
                     handle(m)
                 }
@@ -247,6 +257,7 @@ object MacLink {
             }
             when (t) {
                 "ping" -> send(buildJsonObject { put("t", "pong") })
+                "shot" -> shot(m)
                 "open" -> {
                     val path = str(m, "path") ?: return
                     val page = int(m, "page") ?: 0
@@ -270,6 +281,22 @@ object MacLink {
                     val r = (m["rect"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.content.toFloatOrNull() }
                         ?.takeIf { it.size == 4 && it.all { v -> v in -0.01f..1.01f } } ?: return
                     _session.value?.takeIf { it.conn === this }?.passageFromMac(p, r.map { it.coerceIn(0f, 1f) })
+                }
+            }
+        }
+
+        /** A picture from the Mac's screen lasso: placed on the page open here, and the Mac is told. */
+        private fun shot(m: JsonObject) {
+            val id = str(m, "id") ?: ""
+            fun reply(ok: Boolean, msg: String) = send(buildJsonObject { put("t", "shot-done"); put("id", id); put("ok", ok); put("msg", msg) })
+            val bytes = runCatching { java.util.Base64.getDecoder().decode(str(m, "png") ?: "") }.getOrNull()
+            if (bytes == null || bytes.size < 8) { reply(false, "The picture didn't arrive whole. Try again."); return }
+            main.post {
+                val r = shotReceiver
+                when {
+                    r == null -> reply(false, "Open a note on the tablet first, then send it again.")
+                    runCatching { r(bytes) }.getOrDefault(false) -> reply(true, "Sent to the page open on the tablet.")
+                    else -> reply(false, "The tablet couldn't place the picture (switch out of reading mode?).")
                 }
             }
         }

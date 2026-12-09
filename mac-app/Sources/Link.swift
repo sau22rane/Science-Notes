@@ -179,6 +179,10 @@ final class TabletLink: ObservableObject {
         case "closed":
             linkedPath = nil
             message = "The tablet stopped showing these notes. Click Reconnect to link them again."
+        case "shot-done":
+            if let id = m["id"] as? String, let done = shotWaiting.removeValue(forKey: id) {
+                done(m["ok"] as? Bool ?? false, m["msg"] as? String ?? "")
+            }
         case "goto":
             if let p = m["p"] as? Int { onGoto?(p) }
         case "ink":
@@ -258,6 +262,23 @@ final class TabletLink: ObservableObject {
 
     func removeInk(_ p: Int, id: String) {
         if isLinked { send(["t": "unink", "p": p, "id": id]) }
+    }
+
+    /// Screen grabs sent to the tablet, waiting for its answer.
+    private var shotWaiting: [String: (Bool, String) -> Void] = [:]
+
+    /// A picture boxed on the screen goes onto the page open on the tablet (any note, linked to a book or not).
+    func sendShot(_ png: Data, done: @escaping (Bool, String) -> Void) {
+        guard ready else {
+            done(false, "The tablet isn't connected. Open SciNotes on the tablet (same Wi‑Fi), then send it again.")
+            return
+        }
+        let id = UUID().uuidString
+        shotWaiting[id] = done
+        send(["t": "shot", "id": id, "png": png.base64EncodedString()])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            self?.shotWaiting.removeValue(forKey: id)?(false, "The tablet didn't answer. Is SciNotes open there?")
+        }
     }
 
     func notes(_ p: Int) { if ready, linkedPath != nil { send(["t": "notes", "p": p]) } }

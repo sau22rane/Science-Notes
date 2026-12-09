@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 APP=build/SciNotes.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 -target arm64-apple-macos15.0 -parse-as-library \
-  -framework SwiftUI -framework PDFKit -framework Network -framework CryptoKit -framework AppKit \
+  -framework SwiftUI -framework PDFKit -framework Network -framework CryptoKit -framework AppKit -framework ScreenCaptureKit -framework Carbon \
   Sources/*.swift -o "$APP/Contents/MacOS/SciNotes"
 cp Info.plist "$APP/Contents/Info.plist"
 [ -f AppIcon.icns ] && cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

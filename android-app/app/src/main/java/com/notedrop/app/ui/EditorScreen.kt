@@ -498,6 +498,22 @@ fun EditorScreen(
         }
     }
     fun pickImage() = imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    // A picture boxed on the Mac's screen ("Send to Notes") lands on the page in view, like an image you add.
+    DisposableEffect(view, dir) {
+        val receiver: (ByteArray) -> Boolean = receiver@{ bytes ->
+            if (reading) return@receiver false
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            if (opts.outWidth <= 0 || opts.outHeight <= 0) return@receiver false
+            val name = "mac_${System.currentTimeMillis()}.png"
+            runCatching { File(dir, name).writeBytes(bytes) }.getOrElse { return@receiver false }
+            view.insertImage(name, opts.outWidth, opts.outHeight)
+            hint = "Picture from the Mac added"
+            true
+        }
+        com.notedrop.app.sync.MacLink.shotReceiver = receiver
+        onDispose { if (com.notedrop.app.sync.MacLink.shotReceiver === receiver) com.notedrop.app.sync.MacLink.shotReceiver = null }
+    }
     fun shown(c: Int) = Color(if (pagesDark) Invert.color(c) else c)
 
     /** Converted maths makes its page searchable: up to 3 named concepts as tags, and the words in the formulas. */

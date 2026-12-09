@@ -78,6 +78,25 @@ final class AppModel: ObservableObject {
             self.fullScreen = false; self.sidebar = self.sidebarBefore
         }
         link.start()
+        // ⌥⇧⌘4 anywhere: box part of the screen and send it to the page open on the tablet.
+        MainActor.assumeIsolated {
+            ScreenGrab.shared.link = link
+            ScreenGrab.shared.registerShortcut()
+        }
+        // For testing: SCINOTES_TEST_BOX=<in.png>:<out.png> draws the box overlay; SCINOTES_TEST_SHOT=<png> sends a picture once linked.
+        if let spec = ProcessInfo.processInfo.environment["SCINOTES_TEST_BOX"] {
+            DispatchQueue.main.async { MainActor.assumeIsolated { ScreenGrab.testBox(spec) }; exit(0) }
+        }
+        if let f = ProcessInfo.processInfo.environment["SCINOTES_TEST_SHOT"], let d = FileManager.default.contents(atPath: f) {
+            func trySend(_ n: Int) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self else { return }
+                    if self.link.deviceName == nil, n < 20 { trySend(n + 1); return }
+                    self.link.sendShot(d) { ok, msg in FileHandle.standardError.write("shot: \(ok) \(msg)\n".data(using: .utf8)!) }
+                }
+            }
+            trySend(0)
+        }
         // For testing: SCINOTES_SNAPSHOT=<file.png> saves a picture of the page after a few seconds.
         if let out = ProcessInfo.processInfo.environment["SCINOTES_SNAPSHOT"] {
             func snap(_ at: Double, _ file: String) {
@@ -352,6 +371,8 @@ struct SciNotesApp: App {
                 Button("Open Notes on Tablet") { if let t = model.active { model.linkNotes(t) } }
                     .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(model.relPath == nil)
                 Button("Reconnect to Tablet") { model.link.relink() }.keyboardShortcut("r", modifiers: [.command, .shift])
+                Divider()
+                Button("Send Part of the Screen to Notes…") { ScreenGrab.shared.start() }.keyboardShortcut("4", modifiers: [.command, .option, .shift])
             }
             CommandGroup(after: .appSettings) {
                 Button("Choose Vault…") { model.chooseVault() }
@@ -454,6 +475,8 @@ struct ContentView: View {
                         .labelStyle(.titleAndIcon)
                         .help("Link this book's notes on the tablet again (⇧⌘R)")
                 }
+                Button { ScreenGrab.shared.start() } label: { Label("Send screen to notes", systemImage: "camera.viewfinder") }
+                    .help("Box part of the screen and send it to the page open on the tablet (⌥⇧⌘4, from any app)")
                 StatusPill()
             }
         }
