@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SciNotes feature tour</title>
-<meta name="claude:search" content="An interactive tour of SciNotes, a handwriting notes app for science on an S Pen tablet with a companion Mac app. Step through eight drawn tablet screens: writing on grid paper, reading a book beside notes, converting handwriting to text and LaTeX, quantum tools, organising, sending part of the Mac's screen, vault sync and flashcards. A full feature list follows, and a note that the app was coded mainly by Claude.">
+<meta name="claude:search" content="An interactive tour of SciNotes, a handwriting notes app for science on an S Pen tablet with a companion Mac app. Step through nine drawn tablet screens: writing on grid paper, words typed as you write, reading a book beside notes, converting handwriting to text and LaTeX, quantum tools, organising, sending part of the Mac's screen, vault sync and flashcards. A full feature list follows, and a note that the app was coded mainly by Claude.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
@@ -60,8 +60,9 @@ footer code{font:13px "JetBrains Mono",monospace;overflow-wrap:anywhere}
 .draw{stroke-dasharray:1400;animation:line 1.1s ease-out both}
 @keyframes write{0%{stroke-dashoffset:900;fill-opacity:0}60%{fill-opacity:0}100%{stroke-dashoffset:0;fill-opacity:1}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes out{to{opacity:0}}
 @keyframes line{from{stroke-dashoffset:1400}to{stroke-dashoffset:0}}
-@media(prefers-reduced-motion:reduce){.ink,.fade,.draw{animation:none}}
+@media(prefers-reduced-motion:reduce){.ink,.fade,.draw,.now{animation:none}.was{display:none}}
 @media(max-width:900px){.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}.steps p{font-size:15px}}
 @media(max-width:560px){.cols{grid-template-columns:minmax(0,1fr)}}
@@ -125,7 +126,7 @@ footer code{font:13px "JetBrains Mono",monospace;overflow-wrap:anywhere}
     <li>Show the book in a laptop's browser and keep the whole tablet for notes</li>
    </ul></div>
    <div style="--c:var(--red)"><h3><i></i>Maths and quantum</h3><ul>
-    <li>Handwriting to typed text on the tablet, with the margin column left as ink</li>
+    <li>Type as I write: each finished word is typed in place when two readers on the tablet agree; maths and the margin column stay ink, and striking a typed word brings the ink back</li>
     <li>Maths to editable LaTeX with Claude (your own key), saved as a .tex beside the PDF</li>
     <li>Draw a table and tap To table; sketch a graph and tap To graph</li>
     <li>Bloch spheres, function, polar and complex plots, probability bars, matrices</li>
@@ -154,6 +155,7 @@ footer code{font:13px "JetBrains Mono",monospace;overflow-wrap:anywhere}
 {
 const STEPS=[
  ["Write like paper","Pressure-sensitive pen, 60 colours with a spectrum and hex, a highlighter under the ink, and a quick-reference column on grid paper."],
+ ["Type as I write","Each word you finish is typed in place, in a handwriting font, once two readers on the tablet agree on it. Maths and the margin column stay as ink; strike through a typed word to get your ink back."],
  ["Read a book beside your notes","What you write is pinned to the book page you're on. Labels jump back to it, highlighted passages get ✎ badges, and Follow brings notes up as you reread."],
  ["Handwriting to text and LaTeX","Lasso ink and convert it. Words become typed text on the tablet; maths becomes editable LaTeX through Claude."],
  ["Quantum tools","Bloch spheres, plots and probability bars from a typed state. A hand-drawn circuit becomes a clean one."],
@@ -196,6 +198,22 @@ const SCENES=[
  for(let c=0;c<10;c++){s+=`<rect x="${px+20+c*37}" y="${py+48}" width="30" height="30" rx="7" fill="${hsl(0,0,100-c*11)}" stroke="var(--line)"/>`;
   L.forEach((l,r)=>{s+=`<rect x="${px+20+c*37}" y="${py+84+r*30}" width="30" height="25" rx="6" fill="${hsl(hues[c][0],hues[c][1],l)}"/>`})}
  return s+`<rect x="${px+20+7*37-3}" y="${py+84+2*30-3}" width="36" height="31" rx="8" fill="none" stroke="var(--ink)" stroke-width="2.5"/></g>`},
+()=>{let s=bar('Lecture 5 · Measurement')+page(0,54,W,596,1);
+ const jit=t=>[...t].map((c,i)=>((i*37)%9-4)*1.6).join(' ');
+ // [x, y, word, typed?]: typed words are written, then swapped for neat text in the same place
+ const words=[[60,170,'The',1],[138,170,'state',1],[248,170,'collapses',1],[438,170,'to',1],[60,250,'one',1],[150,250,'outcome',1],[322,250,'when',1],[430,250,'measured',1],[60,330,'Born',1],[168,330,'rule',1]];
+ words.forEach(([x,y,w,t],i)=>{const d=.25+i*.42,c='var(--ink)';
+  s+=`<text class="ink was" x="${x}" y="${y}" rotate="${jit(w)}" style="font:600 42px Caveat,cursive;fill:${c};stroke:${c};letter-spacing:1px;animation:write .9s ease-out ${d}s both,out .3s ease-in ${d+1.05}s forwards">${w}</text>`;
+  s+=`<text class="now" x="${x}" y="${y}" style="font:500 40px Caveat,cursive;fill:${c};animation:fade .35s ease-out ${d+1.1}s both">${w}</text>`});
+ s+=ink(270,330,':',{s:42,d:4.4})+ink(300,330,'P(i) = |⟨i|ψ⟩|²',{s:42,d:4.6,c:'var(--blue)'});
+ s+=ink(60,410,'still writing',{s:42,d:5.1});
+ s+=`<rect class="fade" x="54" y="372" width="230" height="52" rx="10" fill="none" stroke="var(--soft)" stroke-dasharray="5 5" style="animation-delay:5.6s"/>`;
+ s+=ink(836,130,'⟨0|1⟩ = 0',{s:28,d:.6})+ink(836,180,'Σ P(i) = 1',{s:28,d:1})+ui(836,620,'margin stays ink',{s:15});
+ s+=`<g class="fade" style="animation-delay:5.8s"><rect x="300" y="470" width="470" height="120" rx="16" fill="var(--card)" stroke="var(--line)"/>`;
+ s+=`<text x="322" y="514" style="font:500 24px Caveat,cursive;fill:var(--ink)">Aa</text>`+ui(362,511,'Typed: both readers agree, and it\'s a word',{s:16,c:'var(--ink)'});
+ s+=`<text x="322" y="547" rotate="-5 6" style="font:700 24px Caveat,cursive;fill:var(--ink);stroke:var(--ink);stroke-width:.7">Aa</text>`+ui(362,543,'Left as ink: maths, unsure words, the margin',{s:16,c:'var(--ink)'});
+ s+=ui(324,575,'Strike a typed word to get the ink back · ⋮ → Type as I write',{s:14})+'</g>';
+ return s},
 ()=>{let s=bar('Quantum Optics — notes');seed=11;
  s+=`<rect x="0" y="54" width="490" height="596" fill="var(--bar2)"/><rect x="24" y="70" width="442" height="566" rx="4" fill="#f6f3ea"/>`;
  s+=`<text x="52" y="118" style="font:600 24px Georgia,serif;fill:#222">3.2  The Bloch sphere</text>`;
