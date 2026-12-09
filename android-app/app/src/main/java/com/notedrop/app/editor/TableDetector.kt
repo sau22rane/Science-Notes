@@ -107,8 +107,10 @@ object TableDetector {
     }
 
     /**
-     * Builds a clean table from [r]: straight lines, and each cell's handwriting kept as it is but
-     * moved to the cell's left edge, centred vertically, and shrunk only if it doesn't fit.
+     * Builds a clean table from [r]: straight lines, and each cell's handwriting kept where it was
+     * written. Ink only moves when it sticks out of its cell: then it is nudged in, and shrunk if it
+     * is bigger than the cell. Moving it otherwise would part it from typed words (Type as I write)
+     * in the same cell, which stay where they are.
      */
     fun build(r: Result, id: Long): com.notedrop.app.model.TableItem {
         val w = r.right - r.left; val h = r.bottom - r.top
@@ -123,7 +125,9 @@ object TableDetector {
             val bw = max(rr - l, 1f); val bh = max(b - t, 1f)
             val pad = max(6f, min(cw, ch) * 0.1f)
             val k = minOf(1f, (cw - 2 * pad) / bw, (ch - 2 * pad) / bh).coerceAtLeast(0.2f)
-            val ox = pad; val oy = (ch - bh * k) / 2f
+            // where the ink already sits in the cell, kept inside the padding
+            val ox = (l - r.xs[col]).coerceIn(min(pad, (cw - bw * k) / 2f), max(pad, cw - pad - bw * k))
+            val oy = (t - r.ys[row]).coerceIn(min(pad, (ch - bh * k) / 2f), max(pad, ch - pad - bh * k))
             for (s in strokes) {
                 val p = s.points.copyOf()
                 for (i in 0 until s.pointCount) {

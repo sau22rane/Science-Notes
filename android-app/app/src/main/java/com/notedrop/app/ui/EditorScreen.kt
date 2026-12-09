@@ -137,6 +137,8 @@ fun EditorScreen(
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var hasSelection by remember { mutableStateOf(false) }
+    /** What was copied with the lasso, in this note or another (shows the paste button). */
+    val clip by com.notedrop.app.model.Clip.current.collectAsState()
     var page by remember { mutableStateOf(0 to note.pages.size) }
     var edits by remember { mutableIntStateOf(0) }
     var structure by remember { mutableIntStateOf(0) } // bumps when pages/chapters/bookmarks change
@@ -789,6 +791,12 @@ fun EditorScreen(
                 if (!reading) {
                     SmallIcon(Icons.AutoMirrored.Outlined.Undo, "Undo", enabled = canUndo) { view.undo() }
                     SmallIcon(Icons.AutoMirrored.Outlined.Redo, "Redo", enabled = canRedo) { view.redo() }
+                    clip?.let { c ->
+                        SmallIcon(Icons.Outlined.ContentPaste, "Paste what you copied") {
+                            view.insertContent(c.content(), c.w, c.h)
+                            SyncEvents.post(if (c.from.isNotBlank() && c.from != note.title) "Pasted from ${c.from} · drag it into place" else "Pasted · drag it into place")
+                        }
+                    }
                 }
                 if (book != null && share != null) SmallIcon(Icons.Outlined.Laptop, "The book is on your laptop",
                     tint = MaterialTheme.colorScheme.primary) { shareDialog = true }
@@ -971,6 +979,15 @@ fun EditorScreen(
                     }) {
                         Icon(Icons.Outlined.ShowChart, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
                         Text("To graph", fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = {
+                        val c = view.selectionContent(); val b = view.selectionBounds()?.second
+                        if (c == null || b == null) return@TextButton
+                        com.notedrop.app.model.Clip.set(com.notedrop.app.model.ClipData(b.width(), b.height(), c.strokes, c.texts, c.tables, c.figures, note.title))
+                        SyncEvents.post("Copied · paste it here or in any note with the paste button at the top")
+                    }) {
+                        Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
+                        Text("Copy", fontWeight = FontWeight.SemiBold)
                     }
                     TextButton(onClick = {
                         val c = view.makeCardFromSelection() ?: return@TextButton
@@ -1959,6 +1976,8 @@ private class LiveWriter(val ctx: android.content.Context, val scope: kotlinx.co
         // the column right of the page's margin line (quick reference, reasons) stays handwritten
         val margin = note?.pages?.getOrNull(pi)?.let { PageRenderer.rightMarginX(it) }
         if (margin != null && box(s).centerX() > margin) return
+        // a table rule or an underline isn't writing: leave it as a line, and the word in progress as it is
+        if (box(s).let { com.notedrop.app.editor.LiveRules.isRuledLine(it.width(), it.height()) }) return
         idle?.cancel()
         if (pi != page) { word.clear(); join = null; page = pi }
         if (word.isNotEmpty()) {

@@ -287,3 +287,31 @@ object ScribbleDetector {
         return itemArea > 0 && area.overlapArea(item) >= fraction * itemArea
     }
 }
+
+/** Type as I write: telling ruled lines (tables, underlines) from writing and corrections. */
+object LiveRules {
+    /**
+     * A long, straight line: a table rule or a line under a heading, not a letter. Words are at most
+     * ~40 units tall, and even long ones aren't 90 units long while staying this thin.
+     */
+    fun isRuledLine(w: Float, h: Float): Boolean {
+        val long = max(w, h); val thin = min(w, h)
+        return long >= 90f && thin <= 0.12f * long
+    }
+
+    /**
+     * Is a line from [x0] to [x1] a strike through the typed words spanning [words] (left, right)?
+     * Most of the line must lie over those words: a table rule drawn across a row passes over a few
+     * words but runs on through the gaps and empty cells between them.
+     */
+    fun strikeCovers(x0: Float, x1: Float, words: List<Pair<Float, Float>>): Boolean {
+        val w = x1 - x0
+        if (w <= 0f) return false
+        var covered = 0f; var end = x0
+        for ((a, b) in words.sortedBy { it.first }) {
+            val l = max(a, end); val r = min(b, x1)
+            if (r > l) { covered += r - l; end = r }
+        }
+        return covered >= 0.6f * w
+    }
+}

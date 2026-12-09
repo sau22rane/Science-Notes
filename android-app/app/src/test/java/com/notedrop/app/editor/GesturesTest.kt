@@ -160,4 +160,22 @@ class GesturesTest {
         assertFalse(PalmRules.penRecent(11_200L, 10_000L))
         assertFalse(PalmRules.penRecent(5_000L, 0L)) // pen never used
     }
+
+    @Test fun ruledLinesAreNotWriting() {
+        assertTrue(LiveRules.isRuledLine(4f, 574f))    // a table's column line
+        assertTrue(LiveRules.isRuledLine(778f, 6f))    // a row line
+        assertTrue(LiveRules.isRuledLine(120f, 9f))    // underlining a heading
+        assertFalse(LiveRules.isRuledLine(4f, 30f))    // an "l" or a "1"
+        assertFalse(LiveRules.isRuledLine(180f, 40f))  // a long word
+        assertFalse(LiveRules.isRuledLine(60f, 3f))    // a dash or a fraction bar
+    }
+
+    @Test fun strikeMustLieOverTheWords() {
+        // one word, struck with a little overshoot
+        assertTrue(LiveRules.strikeCovers(95f, 175f, listOf(100f to 170f)))
+        // two neighbouring words struck together
+        assertTrue(LiveRules.strikeCovers(95f, 260f, listOf(100f to 170f, 182f to 255f)))
+        // a header row's line under the table: passes "Rule", "why", "Applies to" across 780 units
+        assertFalse(LiveRules.strikeCovers(27f, 805f, listOf(80f to 125f, 420f to 455f, 720f to 800f)))
+    }
 }

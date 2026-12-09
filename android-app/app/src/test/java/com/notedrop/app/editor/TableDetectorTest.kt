@@ -86,4 +86,21 @@ class TableDetectorTest {
             assertTrue(x >= 0f && x <= cw && y >= 0f && y <= ch)
         }
     }
+
+    @Test fun buildLeavesHandwritingWhereItWasWritten() {
+        // Typed words stay put, so ink that fits its cell must not move, or the two drift apart.
+        val rules = listOf(
+            line(100f to 100f, 400f to 100f), line(100f to 200f, 400f to 200f), line(100f to 300f, 400f to 300f),
+            line(100f to 100f, 100f to 300f), line(250f to 100f, 250f to 300f), line(400f to 100f, 400f to 300f),
+        )
+        val w = word(330f, 175f)  // low and to the right in cell (0, 1)
+        val r = TableDetector.detect(rules + w)!!
+        val t = TableDetector.build(r, 1L)
+        val k = t.ink.single()
+        val cellX = t.x + t.w * t.colEdges[k.col]; val cellY = t.y + t.h * t.rowEdges[k.row]
+        for (i in 0 until k.stroke.pointCount) {
+            assertEquals(w.points[i * 3], cellX + k.stroke.points[i * 3], 0.01f)
+            assertEquals(w.points[i * 3 + 1], cellY + k.stroke.points[i * 3 + 1], 0.01f)
+        }
+    }
 }

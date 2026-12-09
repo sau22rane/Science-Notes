@@ -1588,6 +1588,8 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
                 (if (strike) !t.ink.isNullOrEmpty() && y1 - y0 <= t.size * 0.6f else true)
         }
         if (hits.isEmpty()) return false
+        // a strike crosses out words; a ruled line (a table's row line) runs on past them
+        if (strike && !LiveRules.strikeCovers(x0, x1, hits.map { it.x to it.x + PageRenderer.textLayout(it).getLineWidth(0) })) return false
         val before = page.content()
         val ids = hits.map { it.id }.toSet()
         page.texts = page.texts.filter { it.id !in ids }
@@ -2311,7 +2313,7 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
     /** The selection's current bounds and page (page units), e.g. to make a flashcard or a snippet. */
     fun selectionBounds(): Pair<Int, RectF>? = selection?.let { it.pageIndex to it.currentBounds() }
 
-    /** A copy of the selected items, moved so the top-left of their box is at 0,0 (for the formula sheet). */
+    /** A copy of the selected items, moved so the top-left of their box is at 0,0 (for the formula sheet and copying). */
     fun selectionContent(): PageContent? {
         val s = selection ?: return null
         val b = s.currentBounds()
@@ -2325,7 +2327,15 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
                 Stroke(newId(), st.ink, st.color, st.width * f, pts)
             },
             emptyList(),
-            s.texts.map { t -> val q = map(t.x, t.y); t.copy(id = newId(), x = q[0], y = q[1], width = t.width * f, size = t.size * f) },
+            s.texts.map { t ->
+                val q = map(t.x, t.y)
+                t.copy(id = newId(), x = q[0], y = q[1], width = t.width * f, size = t.size * f, ink = t.ink?.map { st ->
+                    // the handwriting a typed word replaced, moved with it
+                    val pts = st.points.copyOf()
+                    for (i in 0 until st.pointCount) { val r = map(pts[i * 3], pts[i * 3 + 1]); pts[i * 3] = r[0]; pts[i * 3 + 1] = r[1] }
+                    Stroke(newId(), st.ink, st.color, st.width * f, pts)
+                })
+            },
             emptyList(),
             tables = s.tables.map { t -> val r = RectF(t.x, t.y, t.x + t.w, t.y + t.h).also { m.mapRect(it) }; t.copy(id = newId(), x = r.left, y = r.top, w = r.width(), h = r.height()) },
             figures = s.figures.map { g -> val r = RectF(g.x, g.y, g.x + g.w, g.y + g.h).also { m.mapRect(it) }; g.copy(id = newId(), x = r.left, y = r.top, w = r.width(), h = r.height()) },
@@ -2346,16 +2356,8 @@ class NotebookView(context: Context, val note: Note, private val noteDir: File) 
         val cx = (vis.x - pageLefts[pi]).coerceIn(vw / 2 + 20f, max(vw / 2 + 20f, page.width - vw / 2 - 20f))
         val cy = (vis.y - pageTops[pi]).coerceIn(vh / 2 + 20f, max(vh / 2 + 20f, page.height - vh / 2 - 20f))
         val (ox, oy) = freeSpot(page, cx - vw / 2, cy - vh / 2, vw, vh, (toContent(0f, 0f).y - pageTops[pi]).coerceAtLeast(0f))
-        fun sx(x: Float) = ox + x * k
-        fun sy(y: Float) = oy + y * k
-        val strokes = c.strokes.map { st ->
-            val pts = st.points.copyOf()
-            for (i in 0 until st.pointCount) { pts[i * 3] = sx(pts[i * 3]); pts[i * 3 + 1] = sy(pts[i * 3 + 1]) }
-            Stroke(newId(), st.ink, st.color, st.width * k, pts)
-        }
-        val texts = c.texts.map { it.copy(id = newId(), x = sx(it.x), y = sy(it.y), width = it.width * k, size = it.size * k) }
-        val tables = c.tables.map { it.copy(id = newId(), x = sx(it.x), y = sy(it.y), w = it.w * k, h = it.h * k) }
-        val figures = c.figures.map { it.copy(id = newId(), x = sx(it.x), y = sy(it.y), w = it.w * k, h = it.h * k) }
+        val placed = com.notedrop.app.model.Clip.placed(c, k, ox, oy)
+        val strokes = placed.strokes; val texts = placed.texts; val tables = placed.tables; val figures = placed.figures
         val before = page.content()
         page.strokes = page.strokes + strokes; page.texts = page.texts + texts
         page.tables = page.tables + tables; page.figures = page.figures + figures
