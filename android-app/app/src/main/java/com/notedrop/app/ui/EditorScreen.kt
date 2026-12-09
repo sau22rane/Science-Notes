@@ -117,11 +117,51 @@ fun EditorScreen(
     bookId: String? = null,
     onOpenBook: (String, Int) -> Unit = { _, _ -> },
 ) {
+    // A big notebook takes a moment to read: read it off the main thread, with the loading screen
+    // showing meanwhile, so the tap answers at once.
+    val loaded by produceState<Result<Note>?>(null, noteId) {
+        val t0 = android.os.SystemClock.uptimeMillis()
+        value = withContext(Dispatchers.IO) { runCatching { NoteStore.load(noteId) } }
+        com.notedrop.app.latex.HwLog.i("Open", "read ${value?.getOrNull()?.pages?.size ?: 0} pages in ${android.os.SystemClock.uptimeMillis() - t0}ms")
+    }
+    val r = loaded
+    when {
+        r == null -> OpeningNote(NoteStore.index.collectAsState().value.notes.firstOrNull { it.id == noteId }?.title)
+        r.isFailure -> LaunchedEffect(Unit) { onClose() }
+        else -> key(noteId) {
+            EditorBody(r.getOrThrow(), noteId, startPage, startPageId, onClose, onOpenNote, showBook, bookStartPage, bookId, onOpenBook)
+        }
+    }
+}
+
+/** Shown while a note is read: its name and a moving bar, after a short wait so quick opens don't flash. */
+@Composable
+private fun OpeningNote(title: String?) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); shown = true }
+    Box(Modifier.fillMaxSize().background(Color(deskColor())), contentAlignment = Alignment.Center) {
+        androidx.compose.animation.AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title ?: "Opening…", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(16.dp))
+                LinearProgressIndicator(Modifier.width(220.dp).clip(RoundedCornerShape(2.dp)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorBody(
+    note: Note,
+    noteId: String, startPage: Int, startPageId: String?,
+    onClose: () -> Unit, onOpenNote: (String, Int) -> Unit,
+    showBook: Boolean, bookStartPage: Int,
+    bookId: String?,
+    onOpenBook: (String, Int) -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { Prefs(ctx) }
-    val note = remember(noteId) { runCatching { NoteStore.load(noteId) }.getOrNull() }
-    if (note == null) { LaunchedEffect(Unit) { onClose() }; return }
     val dir = remember(noteId) { NoteStore.dir(noteId) }
     val pagesDark = Appearance.pagesDark()
     val desk = deskColor()

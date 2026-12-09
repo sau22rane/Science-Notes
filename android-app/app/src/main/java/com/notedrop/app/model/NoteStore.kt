@@ -40,9 +40,16 @@ object NoteStore {
 
     /** Loads a note; strokes are compacted (see compactPoints), which keeps saves small and drawing light. */
     fun load(id: String): Note = synchronized(lock) {
-        json.decodeFromString<Note>(File(dir(id), "note.json").readText()).also { n ->
-            // What's on disk, so a save with nothing new can be skipped.
-            saved[n.id] = Saved(contentKey(n), n.modified, n.lastEditedPage, n.exportPath)
+        val text = File(dir(id), "note.json").readText()
+        json.decodeFromString<Note>(text).also { n ->
+            // What's on disk, so a save with nothing new can be skipped. Fingerprinting a big notebook
+            // takes longer than reading it, so it's worked out in the background from the file's own
+            // text (which can't change under it): the note opens without waiting, and a save (never on
+            // the main thread) waits only if it isn't ready yet. If the text differs from how the app
+            // would write the note now (an older format), the first save simply writes it again.
+            saved[n.id] = Saved(java.util.concurrent.CompletableFuture.supplyAsync {
+                keyOf(json.parseToJsonElement(text).jsonObject)
+            }, n.modified, n.lastEditedPage, n.exportPath)
             n.pages.forEach { p ->
                 p.strokes = p.strokes.map { it.compacted() }
                 // Tags are typed now: words once read from handwritten tags become typed tags.
@@ -65,7 +72,11 @@ object NoteStore {
         return MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
-    private class Saved(val key: String, val modified: Long, val lastPage: String?, val exportPath: String?)
+    private class Saved(val keyF: java.util.concurrent.Future<String>, val modified: Long, val lastPage: String?, val exportPath: String?) {
+        constructor(key: String, modified: Long, lastPage: String?, exportPath: String?) :
+            this(java.util.concurrent.CompletableFuture.completedFuture(key), modified, lastPage, exportPath)
+        val key: String get() = keyF.get()
+    }
     private val saved = HashMap<String, Saved>()
 
     /** Writes the note, unless nothing in it changed since it was loaded or last saved. */

@@ -38,23 +38,24 @@ fun legacySpacing(bg: Background) = when (bg) {
  * Shrinks a stroke's points without a visible change: drops points closer than [minDist] page
  * units (≈0.08 mm) to the last one kept unless the pressure changed, and rounds the numbers so
  * the saved note is much smaller. The first and last points are always kept.
+ *
+ * Decided on the rounded numbers that are saved, so compacting compacted points changes nothing:
+ * a note that's opened and saved without an edit stays exactly as it was (no rewrite, no new PDF).
  */
 fun compactPoints(pts: FloatArray, n: Int, minDist: Float = 0.4f): FloatArray {
     if (n <= 2) return FloatArray(n * 3) { round(pts[it], if (it % 3 == 2) 1000f else 10f) }
     val out = FloatArray(n * 3)
     var m = 0
-    fun keep(i: Int) {
-        out[m++] = round(pts[i * 3], 10f); out[m++] = round(pts[i * 3 + 1], 10f); out[m++] = round(pts[i * 3 + 2], 1000f)
-    }
-    keep(0)
-    var lx = pts[0]; var ly = pts[1]; var lp = pts[2]
-    val d2 = minDist * minDist
+    fun keep(x: Float, y: Float, p: Float) { out[m++] = x; out[m++] = y; out[m++] = p }
+    var lx = round(pts[0], 10f); var ly = round(pts[1], 10f); var lp = round(pts[2], 1000f)
+    keep(lx, ly, lp)
+    val d2 = minDist * minDist - 1e-4f // a hair less, so exactly minDist on the 0.1 grid counts as far enough
     for (i in 1 until n - 1) {
-        val x = pts[i * 3]; val y = pts[i * 3 + 1]; val p = pts[i * 3 + 2]
+        val x = round(pts[i * 3], 10f); val y = round(pts[i * 3 + 1], 10f); val p = round(pts[i * 3 + 2], 1000f)
         val dx = x - lx; val dy = y - ly
-        if (dx * dx + dy * dy >= d2 || kotlin.math.abs(p - lp) > 0.05f) { keep(i); lx = x; ly = y; lp = p }
+        if (dx * dx + dy * dy >= d2 || kotlin.math.abs(p - lp) > 0.05f) { keep(x, y, p); lx = x; ly = y; lp = p }
     }
-    keep(n - 1)
+    keep(round(pts[(n - 1) * 3], 10f), round(pts[(n - 1) * 3 + 1], 10f), round(pts[(n - 1) * 3 + 2], 1000f))
     return out.copyOf(m)
 }
 
