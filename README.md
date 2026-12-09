@@ -4,6 +4,8 @@
 
 A handwriting notes app for science for the Samsung tablet (S Pen) that keeps a PDF of every note in your Obsidian vault, which Syncthing keeps the same on your Mac.
 
+**Who built it:** Claude was the main coder. Nearly all of the code here (the Android app, the Mac app and the training tools) was written by Claude, Anthropic's AI model, working in Claude Code, from my ideas, testing and feedback on a real tablet.
+
 **Feature tour:** [sau22rane.github.io/SciNotes](https://sau22rane.github.io/SciNotes/), an interactive walk through the app (source in [`docs/index.html`](docs/index.html), served by GitHub Pages from `docs/`).
 
 ```
